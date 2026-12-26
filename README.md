@@ -244,6 +244,7 @@ sudo python3 main.py detect
 
 ## Documentation
 
+- [docs/USAGE_GUIDE.md](docs/USAGE_GUIDE.md) — Full step-by-step usage, demo walkthrough, verification & troubleshooting guide
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Internal design, BPF maps, SQLite schema, IPC & isolation details
 - [docs/DEMO_VIDEO_CHECKLIST.md](docs/DEMO_VIDEO_CHECKLIST.md) — Backup demo recording shot list
 - [SECURITY.md](SECURITY.md) — Threat model & safety invariants
