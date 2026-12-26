@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AfterKill v2 — Recorded Run Replay</title>
+<meta name="description" content="Killing the process doesn't un-steal the key. Interactive replay of a real AfterKill v2 eBPF + Podman containment run.">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">AK</div>
+    <div>
+      <div class="brand-title">
+        <h1>AfterKill</h1>
+        <span class="ver">v2</span>
+        <span class="replay-pill">RECORDED RUN REPLAY</span>
+      </div>
+      <div class="tag">Killing the process doesn’t un-steal the key.</div>
+    </div>
+  </div>
+  <div class="hdr-right">
+    <div class="telemetry-meta">
+      <span id="status-dot" class="dot ok"></span>
+      <span id="status-text">REAL SNAPSHOT</span>
+    </div>
+    <a class="btn-ghost" href="https://github.com/rehan1020/AfterKill" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
+  </div>
+</header>
+
+<main id="dashboard-view">
+  <div class="card">
+    <div class="hero">
+      <div class="hero-copy">
+        <h2>Interactive Replay of a Real eBPF + Podman Containment Run</h2>
+        <div class="hero-desc">
+          Static 24/7 preview exported directly from a completed <strong>Fedora 44 WSL2</strong> sandbox run (fake <code>.env</code> and fake SSH key, zero plaintext secrets, real eBPF events, real cgroup-scoped SIGKILL, real HTTP <code>401</code> proofs). Hit <strong>Replay Run</strong> to step through the recorded telemetry timeline, or run it live on Linux using the instructions in the repo.
+        </div>
+      </div>
+      <div class="hero-actions">
+        <button id="replay-btn" class="btn" type="button">Replay Run</button>
+      </div>
+    </div>
+    <div id="notice" class="notice ok" hidden></div>
+    <div id="run-meta" class="meta-row"></div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi"><div class="kpi-label">Demo Runs</div><div id="kpi-runs" class="kpi-val">-</div><div id="kpi-runs-note" class="kpi-note">verified on Fedora 44</div></div>
+    <div class="kpi"><div class="kpi-label">Events Traced</div><div id="kpi-events" class="kpi-val accent">-</div><div id="kpi-events-note" class="kpi-note">real eBPF events</div></div>
+    <div class="kpi"><div class="kpi-label">Killed PIDs</div><div id="kpi-killed" class="kpi-val warn">-</div><div id="kpi-killed-note" class="kpi-note">cgroup-scoped SIGKILL</div></div>
+    <div class="kpi"><div class="kpi-label">Secrets Rotated</div><div id="kpi-rotated" class="kpi-val accent">-</div><div id="kpi-rotated-note" class="kpi-note">SHA-256 only</div></div>
+    <div class="kpi"><div class="kpi-label">Rejection Proofs</div><div id="kpi-proofs" class="kpi-val accent">-</div><div id="kpi-proofs-note" class="kpi-note">HTTP 401 verified</div></div>
+    <div class="kpi"><div class="kpi-label">Sink Receipts</div><div id="kpi-sink" class="kpi-val">-</div><div id="kpi-sink-note" class="kpi-note">SHA-256 only (no body)</div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <h2>6-Stage Containment Pipeline</h2>
+      <span class="card-sub">detected → killed → traced → rotated → verified → closed</span>
+    </div>
+    <div id="stages" class="stages"></div>
+  </div>
+
+  <div class="grid-main">
+    <div class="card">
+      <div class="card-head">
+        <h2>Recorded eBPF Kernel Event Feed</h2>
+        <span id="ev-counter" class="card-sub">0 events</span>
+      </div>
+      <div id="event-feed" class="feed-scroll"></div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <h2>Attributed Process Tree</h2>
+        <span class="card-sub">multi-process correlation (&gt;2s)</span>
+      </div>
+      <div id="tree-box" class="tree"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <h2>Incidents &amp; Verification Receipts</h2>
+      <span class="card-sub">click any incident ID for full proof receipt</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Incident</th><th>Secret Path</th><th>Verdict</th><th>Severity</th><th>Proof Gate</th><th>Status</th></tr></thead>
+        <tbody id="incidents-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-head">
+        <h2>Secret Inventory (Fingerprints Only)</h2>
+        <span class="card-sub">zero plaintext stored</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Path</th><th>Service</th><th>Privilege</th><th>SHA-256</th><th>Status</th></tr></thead>
+          <tbody id="secrets-body"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <h2>Audit Timeline &amp; Sink Hash</h2>
+        <span class="card-sub">recorded transitions</span>
+      </div>
+      <ul id="audit-list" class="audit-list"></ul>
+      <div id="sink-box" class="notice" style="margin-top:12px;"></div>
+    </div>
+  </div>
+
+  <div id="capture-note" class="foot-note"></div>
+</main>
+
+<main id="receipt-view" hidden>
+  <div style="margin-bottom:12px;">
+    <a class="btn-ghost" href="#dashboard">← Back to Replay Console</a>
+  </div>
+  <div id="receipt-root"></div>
+</main>
+
+<script src="./app.js"></script>
+</body>
+</html>
