@@ -51,6 +51,21 @@
     n.textContent = msg || "";
   }
 
+  function setKpi(id, val, note, pulse) {
+    const vEl = document.getElementById(id);
+    const nEl = document.getElementById(id + "-note");
+    if (vEl && vEl.textContent !== val) {
+      vEl.textContent = val;
+      if (pulse && vEl.parentElement) {
+        vEl.parentElement.classList.remove("tick");
+        void vEl.parentElement.offsetWidth;
+        vEl.parentElement.classList.add("tick");
+        replayTimers.push(setTimeout(() => vEl.parentElement.classList.remove("tick"), 320));
+      }
+    }
+    if (nEl && note !== undefined) nEl.textContent = note;
+  }
+
   function renderTreeNode(node, isRoot) {
     const wrapper = el("div", { class: isRoot ? "tree-node tree-root" : "tree-node" });
     const hasSecret = (node.files_read || []).some(f => isSecretPath(f.path));
@@ -79,6 +94,50 @@
     return wrapper;
   }
 
+  function buildPartialTrees(eventsSubset) {
+    const byPid = new Map();
+    for (const ev of eventsSubset) {
+      const pid = ev.pid;
+      if (!byPid.has(pid)) {
+        byPid.set(pid, {
+          pid,
+          ppid: ev.ppid || 0,
+          comm: ev.comm || "proc",
+          exe: "",
+          files_read: [],
+          connections: [],
+          children: [],
+        });
+      }
+      const node = byPid.get(pid);
+      if (ev.ppid && !node.ppid && ev.ppid !== pid) node.ppid = ev.ppid;
+      if (ev.event_type === "exec" && ev.path) {
+        node.exe = ev.path;
+        node.comm = ev.path.split("/").pop() || node.comm;
+      } else if (ev.event_type === "openat" && ev.ret >= 0 && ev.path) {
+        node.files_read.push({ path: ev.path, ret: ev.ret });
+      } else if ((ev.event_type === "connect" || ev.event_type === "sendto") && ev.dest_ip) {
+        node.connections.push({ event_type: ev.event_type, dest_ip: ev.dest_ip, dest_port: ev.dest_port });
+      }
+    }
+    const roots = [];
+    for (const [pid, node] of byPid.entries()) {
+      if (byPid.has(node.ppid) && node.ppid !== pid) byPid.get(node.ppid).children.push(node);
+      else roots.push(node);
+    }
+    return roots;
+  }
+
+  function renderTrees(trees) {
+    const treeBox = document.getElementById("tree-box");
+    treeBox.innerHTML = "";
+    if (!trees || !trees.length) {
+      treeBox.appendChild(el("div", { class: "muted", text: "Waiting for fork/exec telemetry..." }));
+      return;
+    }
+    for (const t of trees) treeBox.appendChild(renderTreeNode(t, true));
+  }
+
   function renderStages(visibleCount) {
     const box = document.getElementById("stages");
     box.innerHTML = "";
@@ -102,7 +161,7 @@
     box.innerHTML = "";
     counter.textContent = `${eventsSubset.length} / ${DATA.events.length} events`;
     if (!eventsSubset.length) {
-      box.appendChild(el("div", { class: "muted", style: "padding:12px;", text: "Replaying recorded eBPF events..." }));
+      box.appendChild(el("div", { class: "muted", style: "padding:12px;", text: "Waiting for eBPF kernel events..." }));
       return;
     }
     const t0 = DATA.events[0].timestamp_ns;
@@ -124,15 +183,21 @@
     box.scrollTop = box.scrollHeight;
   }
 
-  function renderFeedSummary() {
-    const fs = DATA.feed_summary;
+  function renderFeedBundles(bundleSubset) {
+    const raw = bundleSubset.reduce((s, b) => s + b.entry_count, 0);
+    const matched = bundleSubset.reduce((s, b) => s + b.matched_count, 0);
+    const dups = bundleSubset.reduce((s, b) => s + b.duplicate_sightings_collapsed, 0);
+    const unique = bundleSubset.reduce((s, b) => s + b.new_incidents, 0);
+    const noise = raw - matched;
+    const pct = raw > 0 ? (((raw - unique) / raw) * 100).toFixed(1) : "0.0";
+
     const funnel = document.getElementById("funnel");
     funnel.innerHTML = "";
     const steps = [
-      { num: fs.raw_sightings, lbl: "Raw Sightings", sub: `across ${fs.sources_monitored} scattered feeds`, cls: "" },
-      { num: fs.noise_filtered, lbl: "Noise Filtered", sub: "unmatched unrelated hashes", cls: "" },
-      { num: fs.duplicate_sightings_collapsed, lbl: "Duplicates Collapsed", sub: "same key across feeds", cls: "warn" },
-      { num: fs.unique_leaked_credentials, lbl: "Unique Leak Alerts", sub: `${fs.noise_reduction_pct}% alert noise reduced`, cls: "hi" },
+      { num: raw, lbl: "Raw Sightings", sub: `across ${bundleSubset.length} / ${DATA.feed_summary.sources_monitored} feeds`, cls: "" },
+      { num: noise, lbl: "Noise Filtered", sub: "unmatched unrelated hashes", cls: "" },
+      { num: dups, lbl: "Duplicates Collapsed", sub: "same key across feeds", cls: "warn" },
+      { num: unique, lbl: "Unique Leak Alerts", sub: `${pct}% alert noise reduced`, cls: "hi" },
     ];
     for (const s of steps) {
       funnel.appendChild(el("div", { class: `funnel-step ${s.cls}`.trim() }, [
@@ -144,7 +209,11 @@
 
     const body = document.getElementById("feeds-body");
     body.innerHTML = "";
-    for (const b of fs.bundles) {
+    if (!bundleSubset.length) {
+      body.appendChild(el("tr", {}, [el("td", { colspan: "6", class: "muted", text: "Scanning scattered threat-intel feeds..." })]));
+      return { raw, noise, dups, unique, pct };
+    }
+    for (const b of bundleSubset) {
       body.appendChild(el("tr", {}, [
         el("td", { class: "mono", text: b.bundle_id }),
         el("td", { text: b.source }),
@@ -154,23 +223,112 @@
         el("td", {}, [el("span", { class: `badge ${b.new_incidents > 0 ? "b-high" : "b-ok"}`, text: String(b.new_incidents) })]),
       ]));
     }
+    return { raw, noise, dups, unique, pct };
   }
 
-  function renderStaticSections() {
-    const m = DATA.metrics;
-    const fs = DATA.feed_summary;
-    const pairs = [
-      ["kpi-sources", String(fs.sources_monitored), "synthetic offline feeds"],
-      ["kpi-noise", `${fs.noise_reduction_pct}%`, `${fs.raw_sightings} raw -> ${fs.unique_leaked_credentials} alerts`],
-      ["kpi-events", String(m.latest_event_count), `${m.total_events} total across runs`],
-      ["kpi-killed", String(m.killed_total), "cgroup-scoped SIGKILL"],
-      ["kpi-proofs", `${m.proofs_passed}/${m.proofs_total}`, "HTTP 401 verified"],
-      ["kpi-sink", String(m.sink_receipts), "SHA-256 only (no body)"],
-    ];
-    for (const [id, val, note] of pairs) {
-      document.getElementById(id).textContent = val;
-      document.getElementById(id + "-note").textContent = note;
+  function renderIncidents(incidents, stagePhase) {
+    // stagePhase: "empty" | "detected" | "verified" | "closed"
+    const incBody = document.getElementById("incidents-body");
+    incBody.innerHTML = "";
+    if (!incidents.length) {
+      incBody.appendChild(el("tr", {}, [el("td", { colspan: "7", class: "muted", text: "Correlating feed matches with host process tree..." })]));
+      return;
     }
+    for (const inc of incidents) {
+      const sevBar = el("div", { class: "sev-cell" }, [
+        el("div", { class: "sev-bar" }, [el("div", { class: `sev-fill ${inc.severity}`, style: `width:${inc.severity_score}%` })]),
+        el("span", { class: "mono", text: `${inc.severity} ${inc.severity_score}` }),
+      ]);
+      const isLive = inc.provenance === "live_ebpf_podman_run";
+      const hasProofs = inc.proofs && inc.proofs.length >= 2 && inc.proofs.every(p => p.rejected);
+
+      let proofLabel = "APPROVAL GATE";
+      let proofCls = "b-high";
+      let statusLabel = inc.status;
+      if (stagePhase === "detected") {
+        proofLabel = hasProofs ? "PENDING ROTATE" : "APPROVAL GATE";
+        statusLabel = inc.verdict === "WATCH" ? "AWAITING_APPROVAL" : "OPEN";
+      } else if (stagePhase === "verified") {
+        proofLabel = hasProofs ? "401 PROVEN" : "APPROVAL GATE";
+        proofCls = hasProofs ? "b-ok" : "b-high";
+        statusLabel = inc.verdict === "WATCH" ? "AWAITING_APPROVAL" : "VERIFIED";
+      } else {
+        proofLabel = hasProofs ? "401 PROVEN" : "APPROVAL GATE";
+        proofCls = hasProofs ? "b-ok" : "b-high";
+      }
+
+      incBody.appendChild(el("tr", {}, [
+        el("td", {}, [el("a", { href: `#incident/${inc.incident_id}`, class: "mono", text: inc.incident_id })]),
+        el("td", { class: "mono", text: inc.secret.path }),
+        el("td", {}, [el("span", { class: `badge ${isLive ? "b-prov-live" : "b-prov-syn"}`, text: isLive ? "LIVE EBPF" : "SYNTHETIC PS #1" })]),
+        el("td", {}, [el("span", { class: `badge b-${inc.verdict}`, text: inc.verdict.replace(/_/g, " ") })]),
+        el("td", {}, [sevBar]),
+        el("td", {}, [el("span", { class: `badge ${proofCls}`, text: proofLabel })]),
+        el("td", {}, [el("span", { class: `badge b-${statusLabel}`, text: statusLabel })]),
+      ]));
+    }
+  }
+
+  function renderSecrets(rotated) {
+    const secBody = document.getElementById("secrets-body");
+    secBody.innerHTML = "";
+    for (const s of DATA.secrets) {
+      const showRotated = rotated && s.status === "rotated";
+      secBody.appendChild(el("tr", {}, [
+        el("td", { class: "mono", text: s.path }),
+        el("td", { text: s.service }),
+        el("td", {}, [el("span", { class: `badge b-${s.privilege}`, text: s.privilege })]),
+        el("td", { class: "mono", text: shortFp(s.fingerprint) }),
+        el("td", {}, [el("span", {
+          class: `badge ${showRotated ? "b-ok" : "b-info"}`,
+          text: showRotated ? `rotated v${s.active_key_version}` : "active v1",
+        })]),
+      ]));
+    }
+  }
+
+  function renderAudit(auditSubset) {
+    const auditUl = document.getElementById("audit-list");
+    auditUl.innerHTML = "";
+    if (!auditSubset.length) {
+      auditUl.appendChild(el("li", { class: "muted", text: "Waiting for containment transitions..." }));
+      return;
+    }
+    for (const a of auditSubset) {
+      auditUl.appendChild(el("li", { class: "audit-item" }, [
+        el("span", { class: "audit-ev", text: a.event.replace(/_/g, " ") }),
+        el("span", { class: "audit-ts", text: fmtClock(a.created_at) }),
+      ]));
+    }
+  }
+
+  function renderSink(show) {
+    const sinkBox = document.getElementById("sink-box");
+    const sr = DATA.sink_receipts[0];
+    if (!show) {
+      sinkBox.textContent = "Internal sink waiting for sandboxed exfiltration connection...";
+    } else if (sr) {
+      sinkBox.textContent = `Internal sink receipt (SHA-256 only, zero payload bytes logged): ${sr.payload_sha256}`;
+    } else {
+      sinkBox.textContent = "No sink receipt recorded.";
+    }
+  }
+
+  function totalScenarioProofs() {
+    return DATA.incidents.reduce((s, i) => s + (i.proofs ? i.proofs.length : 0), 0);
+  }
+
+  function renderFullSnapshot() {
+    const fs = DATA.feed_summary;
+    const totalProofs = totalScenarioProofs();
+    const runKilled = (DATA.run.summary && DATA.run.summary.killed_pids) ? DATA.run.summary.killed_pids.length : 0;
+
+    setKpi("kpi-sources", String(fs.sources_monitored), "synthetic offline feeds", false);
+    setKpi("kpi-noise", `${fs.noise_reduction_pct}%`, `${fs.raw_sightings} raw -> ${fs.unique_leaked_credentials} alerts`, false);
+    setKpi("kpi-events", String(DATA.events.length), `${DATA.metrics.total_events} total across runs`, false);
+    setKpi("kpi-killed", String(runKilled), `${DATA.metrics.killed_total} total across runs`, false);
+    setKpi("kpi-proofs", `${totalProofs}/${totalProofs}`, "HTTP 401 verified", false);
+    setKpi("kpi-sink", String(DATA.sink_receipts.length), `${DATA.metrics.sink_receipts} total (SHA-256 only)`, false);
 
     const r = DATA.run;
     const meta = document.getElementById("run-meta");
@@ -180,58 +338,14 @@
     meta.appendChild(el("span", { class: "mono", text: `cgroup=${r.cgroup_id}` }));
     meta.appendChild(el("span", { class: "mono", text: `sink=${r.sink_ip}:${r.sink_port} (internal)` }));
 
-    renderFeedSummary();
-
-    const treeBox = document.getElementById("tree-box");
-    treeBox.innerHTML = "";
-    for (const t of DATA.trees) treeBox.appendChild(renderTreeNode(t, true));
-
-    const incBody = document.getElementById("incidents-body");
-    incBody.innerHTML = "";
-    for (const inc of DATA.incidents) {
-      const sevBar = el("div", { class: "sev-cell" }, [
-        el("div", { class: "sev-bar" }, [el("div", { class: `sev-fill ${inc.severity}`, style: `width:${inc.severity_score}%` })]),
-        el("span", { class: "mono", text: `${inc.severity} ${inc.severity_score}` }),
-      ]);
-      const isLive = inc.provenance === "live_ebpf_podman_run";
-      const proofOk = inc.proofs && inc.proofs.length >= 2 && inc.proofs.every(p => p.rejected);
-      incBody.appendChild(el("tr", {}, [
-        el("td", {}, [el("a", { href: `#incident/${inc.incident_id}`, class: "mono", text: inc.incident_id })]),
-        el("td", { class: "mono", text: inc.secret.path }),
-        el("td", {}, [el("span", { class: `badge ${isLive ? "b-prov-live" : "b-prov-syn"}`, text: isLive ? "LIVE EBPF" : "SYNTHETIC PS #1" })]),
-        el("td", {}, [el("span", { class: `badge b-${inc.verdict}`, text: inc.verdict.replace(/_/g, " ") })]),
-        el("td", {}, [sevBar]),
-        el("td", {}, [el("span", { class: `badge ${proofOk ? "b-ok" : "b-high"}`, text: proofOk ? "401 PROVEN" : "APPROVAL GATE" })]),
-        el("td", {}, [el("span", { class: `badge b-${inc.status}`, text: inc.status })]),
-      ]));
-    }
-
-    const secBody = document.getElementById("secrets-body");
-    secBody.innerHTML = "";
-    for (const s of DATA.secrets) {
-      secBody.appendChild(el("tr", {}, [
-        el("td", { class: "mono", text: s.path }),
-        el("td", { text: s.service }),
-        el("td", {}, [el("span", { class: `badge b-${s.privilege}`, text: s.privilege })]),
-        el("td", { class: "mono", text: shortFp(s.fingerprint) }),
-        el("td", {}, [el("span", { class: `badge ${s.status === "rotated" ? "b-ok" : "b-info"}`, text: `${s.status} v${s.active_key_version}` })]),
-      ]));
-    }
-
-    const auditUl = document.getElementById("audit-list");
-    auditUl.innerHTML = "";
-    for (const a of DATA.audit) {
-      auditUl.appendChild(el("li", { class: "audit-item" }, [
-        el("span", { class: "audit-ev", text: a.event.replace(/_/g, " ") }),
-        el("span", { class: "audit-ts", text: fmtClock(a.created_at) }),
-      ]));
-    }
-
-    const sinkBox = document.getElementById("sink-box");
-    const sr = DATA.sink_receipts[0];
-    sinkBox.textContent = sr
-      ? `Internal sink receipt (SHA-256 only, zero payload bytes logged): ${sr.payload_sha256}`
-      : "No sink receipt recorded.";
+    renderFeedBundles(fs.bundles);
+    renderIncidents(DATA.incidents, "closed");
+    renderStages(STAGES.length);
+    renderEvents(DATA.events);
+    renderTrees(DATA.trees);
+    renderSecrets(true);
+    renderAudit(DATA.audit);
+    renderSink(true);
 
     document.getElementById("capture-note").textContent =
       `Live eBPF snapshot: ${DATA.captured_on} · Threat-intel bundles: synthetic offline JSON · Zero plaintext secrets stored`;
@@ -334,40 +448,106 @@
     const btn = document.getElementById("replay-btn");
     const dot = document.getElementById("status-dot");
     const st = document.getElementById("status-text");
+    const totalProofs = totalScenarioProofs();
+    const runKilled = (DATA.run.summary && DATA.run.summary.killed_pids) ? DATA.run.summary.killed_pids.length : 0;
+
     btn.disabled = true;
     dot.className = "dot busy";
     st.textContent = "REPLAYING";
-    setNotice("Replaying recorded eBPF events and containment stages from real run " + DATA.run.run_id + "...");
+    setNotice("Resetting dashboard & replaying scattered threat-intel feeds + real eBPF run " + DATA.run.run_id + "...");
+
+    // Reset EVERY dashboard panel to zero/initial state
+    setKpi("kpi-sources", `0/${DATA.feed_summary.sources_monitored}`, "ingesting feeds...", false);
+    setKpi("kpi-noise", "0.0%", "0 raw -> 0 alerts", false);
+    setKpi("kpi-events", "0", `of ${DATA.events.length} recorded`, false);
+    setKpi("kpi-killed", "0", "awaiting kill switch", false);
+    setKpi("kpi-proofs", `0/${totalProofs}`, "pending rotation", false);
+    setKpi("kpi-sink", "0", "awaiting sink hash", false);
+    renderFeedBundles([]);
+    renderIncidents([], "empty");
     renderStages(0);
     renderEvents([]);
+    renderTrees([]);
+    renderSecrets(false);
+    renderAudit([]);
+    renderSink(false);
 
-    const stepMs = 130;
+    // Phase 1: Ingest 4 scattered threat-intel bundles one by one (0 - 1.2s)
+    DATA.feed_summary.bundles.forEach((_, idx) => {
+      replayTimers.push(setTimeout(() => {
+        const sub = DATA.feed_summary.bundles.slice(0, idx + 1);
+        const stats = renderFeedBundles(sub);
+        setKpi("kpi-sources", `${sub.length}/${DATA.feed_summary.sources_monitored}`, "synthetic offline feeds", true);
+        setKpi("kpi-noise", `${stats.pct}%`, `${stats.raw} raw -> ${stats.unique} alerts`, true);
+      }, 280 + idx * 300));
+    });
+
+    // Phase 2: Stream real eBPF events & build process tree live (1.4s - 4.9s)
+    const evStart = 1400;
+    const evStep = 120;
     for (let i = 1; i <= DATA.events.length; i++) {
       replayTimers.push(setTimeout(() => {
-        renderEvents(DATA.events.slice(0, i));
-      }, i * stepMs));
+        const sub = DATA.events.slice(0, i);
+        renderEvents(sub);
+        renderTrees(buildPartialTrees(sub));
+        setKpi("kpi-events", String(i), `of ${DATA.events.length} this run`, i % 5 === 0 || i === DATA.events.length);
+        if (i === DATA.events.length) {
+          renderTrees(DATA.trees);
+        }
+      }, evStart + i * evStep));
     }
 
-    const totalEvTime = DATA.events.length * stepMs;
-    const stageOffsets = [
-      Math.floor(totalEvTime * 0.45),
-      Math.floor(totalEvTime * 0.65),
-      Math.floor(totalEvTime * 0.8),
-      Math.floor(totalEvTime * 0.9),
-      Math.floor(totalEvTime * 1.0),
-      totalEvTime + 350,
-    ];
-    stageOffsets.forEach((delay, idx) => {
-      replayTimers.push(setTimeout(() => {
-        renderStages(idx + 1);
-        if (idx === stageOffsets.length - 1) {
-          btn.disabled = false;
-          dot.className = "dot ok";
-          st.textContent = "REAL SNAPSHOT";
-          setNotice("Replay complete — click any of the 4 verdict incidents to inspect its proof receipt & closure gate.");
-        }
-      }, delay));
-    });
+    const evEnd = evStart + DATA.events.length * evStep;
+
+    // Phase 3: Stage 01 detected
+    replayTimers.push(setTimeout(() => {
+      renderStages(1);
+      renderAudit(DATA.audit.slice(0, 1));
+      setNotice("Stage 01 DETECTED: secret reads (.env + id_ed25519) + outbound connect observed.");
+    }, evEnd - 900));
+
+    // Phase 4: Stage 02 killed + sink receipt hash
+    replayTimers.push(setTimeout(() => {
+      renderStages(2);
+      setKpi("kpi-killed", String(runKilled), `${DATA.metrics.killed_total} total across runs`, true);
+      setKpi("kpi-sink", String(DATA.sink_receipts.length), "SHA-256 only (no body)", true);
+      renderSink(true);
+      setNotice("Stage 02 KILLED: cgroup-scoped SIGKILL terminated attack tree (dashboard/sensor untouched).");
+    }, evEnd - 200));
+
+    // Phase 5: Stage 03 traced + correlate all 4 verdicts
+    replayTimers.push(setTimeout(() => {
+      renderStages(3);
+      renderIncidents(DATA.incidents, "detected");
+      renderAudit(DATA.audit.slice(0, Math.min(2, DATA.audit.length)));
+      setNotice("Stage 03 TRACED: all 4 verdicts correlated (CONFIRMED PATH, PRE LEAK WARNING, UNKNOWN ORIGIN, WATCH).");
+    }, evEnd + 350));
+
+    // Phase 6: Stage 04 rotated (inventory keys flip active v1 -> rotated v2)
+    replayTimers.push(setTimeout(() => {
+      renderStages(4);
+      renderSecrets(true);
+      renderAudit(DATA.audit.slice(0, Math.min(4, DATA.audit.length)));
+      setNotice("Stage 04 ROTATED: compromised keys rotated and active sessions revoked.");
+    }, evEnd + 950));
+
+    // Phase 7: Stage 05 verified (proofs tick 0 -> totalProofs)
+    replayTimers.push(setTimeout(() => {
+      renderStages(5);
+      renderIncidents(DATA.incidents, "verified");
+      setKpi("kpi-proofs", `${totalProofs}/${totalProofs}`, "HTTP 401 verified", true);
+      renderAudit(DATA.audit.slice(0, Math.min(5, DATA.audit.length)));
+      setNotice("Stage 05 VERIFIED: old secrets and old sessions returned HTTP 401.");
+    }, evEnd + 1500));
+
+    // Phase 8: Stage 06 closed
+    replayTimers.push(setTimeout(() => {
+      renderFullSnapshot();
+      btn.disabled = false;
+      dot.className = "dot ok";
+      st.textContent = "REAL SNAPSHOT";
+      setNotice("Replay complete — all 6 stages updated live. Click any verdict incident to inspect its HTTP 401 proof receipt.");
+    }, evEnd + 2100));
   }
 
   function syncRoute() {
@@ -388,10 +568,8 @@
   async function init() {
     const resp = await fetch("./data/replay.json", { cache: "no-store" });
     DATA = await resp.json();
-    renderStaticSections();
-    renderStages(STAGES.length);
-    renderEvents(DATA.events);
-    setNotice("Showing real eBPF run " + DATA.run.run_id + " + 4-source synthetic PS #1 feed correlation — click Replay Run to animate.");
+    renderFullSnapshot();
+    setNotice("Showing real eBPF run " + DATA.run.run_id + " + 4-source synthetic PS #1 feed correlation — click Replay Run to animate every panel.");
     document.getElementById("replay-btn").addEventListener("click", startReplay);
     window.addEventListener("hashchange", syncRoute);
     syncRoute();

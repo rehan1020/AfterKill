@@ -146,8 +146,11 @@ main { max-width: 1260px; margin: 0 auto; padding: 18px 16px 44px; }
 }
 .btn-ghost:hover { color: var(--text); border-color: var(--info); text-decoration: none; }
 
-.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
-.kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+.kpi-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+@media (max-width: 1020px) { .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; transition: border-color 0.25s ease, transform 0.2s ease; }
+.kpi.tick { border-color: rgba(46, 230, 180, 0.7); transform: translateY(-1px); }
 .kpi-label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--dim); font-weight: 700; }
 .kpi-val { font-family: var(--mono); font-size: 1.38rem; font-weight: 700; color: var(--text); margin-top: 4px; }
 .kpi-val.accent { color: var(--accent); }
