@@ -1092,8 +1092,8 @@ def _render_dashboard_html(csrf: str) -> bytes:
   <div class="card">
     <div class="hero">
       <div class="hero-copy">
-        <h2>Post-Kill Secret Exposure &amp; Proof Console</h2>
-        <div class="hero-desc">Triggers a predefined multi-process exfiltration inside a fresh, offline Podman container holding fake <code>.env</code> and fake SSH key secrets. Real eBPF tracing, real cgroup-scoped SIGKILL, real HTTP 401 rotation proofs — isolated entirely inside the demo sandbox.</div>
+        <h2>Dark-Web Leak &amp; Exposed-Credential Early Warning Console</h2>
+        <div class="hero-desc">Correlates breach-feed fingerprints with real eBPF host telemetry inside a fresh, offline Podman container holding fake <code>.env</code> and fake SSH key secrets. Real cgroup-scoped SIGKILL, cross-source deduplication, and real HTTP 401 rotation proofs — isolated entirely inside the demo sandbox.</div>
       </div>
       <button id="launch-btn" class="btn" type="button">Launch Attack Demo</button>
     </div>

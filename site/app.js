@@ -124,13 +124,46 @@
     box.scrollTop = box.scrollHeight;
   }
 
+  function renderFeedSummary() {
+    const fs = DATA.feed_summary;
+    const funnel = document.getElementById("funnel");
+    funnel.innerHTML = "";
+    const steps = [
+      { num: fs.raw_sightings, lbl: "Raw Sightings", sub: `across ${fs.sources_monitored} scattered feeds`, cls: "" },
+      { num: fs.noise_filtered, lbl: "Noise Filtered", sub: "unmatched unrelated hashes", cls: "" },
+      { num: fs.duplicate_sightings_collapsed, lbl: "Duplicates Collapsed", sub: "same key across feeds", cls: "warn" },
+      { num: fs.unique_leaked_credentials, lbl: "Unique Leak Alerts", sub: `${fs.noise_reduction_pct}% alert noise reduced`, cls: "hi" },
+    ];
+    for (const s of steps) {
+      funnel.appendChild(el("div", { class: `funnel-step ${s.cls}`.trim() }, [
+        el("div", { class: "funnel-num", text: String(s.num) }),
+        el("div", { class: "funnel-lbl", text: s.lbl }),
+        el("div", { class: "funnel-sub", text: s.sub }),
+      ]));
+    }
+
+    const body = document.getElementById("feeds-body");
+    body.innerHTML = "";
+    for (const b of fs.bundles) {
+      body.appendChild(el("tr", {}, [
+        el("td", { class: "mono", text: b.bundle_id }),
+        el("td", { text: b.source }),
+        el("td", { class: "mono", text: String(b.entry_count) }),
+        el("td", { class: "mono", text: String(b.matched_count) }),
+        el("td", { class: "mono", text: String(b.duplicate_sightings_collapsed) }),
+        el("td", {}, [el("span", { class: `badge ${b.new_incidents > 0 ? "b-high" : "b-ok"}`, text: String(b.new_incidents) })]),
+      ]));
+    }
+  }
+
   function renderStaticSections() {
     const m = DATA.metrics;
+    const fs = DATA.feed_summary;
     const pairs = [
-      ["kpi-runs", String(m.total_runs), `${m.completed_runs} completed`],
+      ["kpi-sources", String(fs.sources_monitored), "synthetic offline feeds"],
+      ["kpi-noise", `${fs.noise_reduction_pct}%`, `${fs.raw_sightings} raw -> ${fs.unique_leaked_credentials} alerts`],
       ["kpi-events", String(m.latest_event_count), `${m.total_events} total across runs`],
       ["kpi-killed", String(m.killed_total), "cgroup-scoped SIGKILL"],
-      ["kpi-rotated", String(m.rotated_secrets), `${m.secret_count} tracked keys`],
       ["kpi-proofs", `${m.proofs_passed}/${m.proofs_total}`, "HTTP 401 verified"],
       ["kpi-sink", String(m.sink_receipts), "SHA-256 only (no body)"],
     ];
@@ -147,6 +180,8 @@
     meta.appendChild(el("span", { class: "mono", text: `cgroup=${r.cgroup_id}` }));
     meta.appendChild(el("span", { class: "mono", text: `sink=${r.sink_ip}:${r.sink_port} (internal)` }));
 
+    renderFeedSummary();
+
     const treeBox = document.getElementById("tree-box");
     treeBox.innerHTML = "";
     for (const t of DATA.trees) treeBox.appendChild(renderTreeNode(t, true));
@@ -158,12 +193,15 @@
         el("div", { class: "sev-bar" }, [el("div", { class: `sev-fill ${inc.severity}`, style: `width:${inc.severity_score}%` })]),
         el("span", { class: "mono", text: `${inc.severity} ${inc.severity_score}` }),
       ]);
+      const isLive = inc.provenance === "live_ebpf_podman_run";
+      const proofOk = inc.proofs && inc.proofs.length >= 2 && inc.proofs.every(p => p.rejected);
       incBody.appendChild(el("tr", {}, [
         el("td", {}, [el("a", { href: `#incident/${inc.incident_id}`, class: "mono", text: inc.incident_id })]),
         el("td", { class: "mono", text: inc.secret.path }),
+        el("td", {}, [el("span", { class: `badge ${isLive ? "b-prov-live" : "b-prov-syn"}`, text: isLive ? "LIVE EBPF" : "SYNTHETIC PS #1" })]),
         el("td", {}, [el("span", { class: `badge b-${inc.verdict}`, text: inc.verdict.replace(/_/g, " ") })]),
         el("td", {}, [sevBar]),
-        el("td", {}, [el("span", { class: "badge b-ok", text: "401 PROVEN" })]),
+        el("td", {}, [el("span", { class: `badge ${proofOk ? "b-ok" : "b-high"}`, text: proofOk ? "401 PROVEN" : "APPROVAL GATE" })]),
         el("td", {}, [el("span", { class: `badge b-${inc.status}`, text: inc.status })]),
       ]));
     }
@@ -176,7 +214,7 @@
         el("td", { text: s.service }),
         el("td", {}, [el("span", { class: `badge b-${s.privilege}`, text: s.privilege })]),
         el("td", { class: "mono", text: shortFp(s.fingerprint) }),
-        el("td", {}, [el("span", { class: "badge b-ok", text: `${s.status} v${s.active_key_version}` })]),
+        el("td", {}, [el("span", { class: `badge ${s.status === "rotated" ? "b-ok" : "b-info"}`, text: `${s.status} v${s.active_key_version}` })]),
       ]));
     }
 
@@ -196,7 +234,7 @@
       : "No sink receipt recorded.";
 
     document.getElementById("capture-note").textContent =
-      `Real snapshot captured on ${DATA.captured_on} · Recorded run replay (24/7 static host) · Zero secrets stored`;
+      `Live eBPF snapshot: ${DATA.captured_on} · Threat-intel bundles: synthetic offline JSON · Zero plaintext secrets stored`;
   }
 
   function renderReceipt(incId) {
@@ -216,30 +254,41 @@
       el("div", { class: "meta-row" }, [
         el("span", { class: `badge b-${r.verdict}`, text: r.verdict.replace(/_/g, " ") }),
         el("span", { class: `badge b-${r.severity}`, text: `${r.severity} (${r.severity_score}/100)` }),
+        el("span", { class: `badge ${r.provenance === "live_ebpf_podman_run" ? "b-prov-live" : "b-prov-syn"}`, text: r.provenance === "live_ebpf_podman_run" ? "LIVE EBPF RUN" : "SYNTHETIC PS #1 SCENARIO" }),
         el("span", { text: `Breach Feed: ${r.breach_match ? "MATCH" : "NO MATCH"}` }),
         el("span", { text: `Host Read: ${r.host_read ? "YES" : "NO"}` }),
         el("span", { text: `Outbound Connect: ${r.host_connect ? "YES" : "NO"}` }),
         el("span", { text: `Rule Match: ${r.rule_matched ? "YES" : "NO"}` }),
-        el("span", { text: `ML Only: ${r.ml_only ? "YES" : "NO"}` }),
+        el("span", { text: `Recommended: ${r.recommended_action}` }),
       ]),
     ]));
 
     const proofGrid = el("div", { class: "proof-grid" });
-    for (const p of r.proofs) {
-      proofGrid.appendChild(el("div", { class: "proof-card pass" }, [
-        el("div", { class: "kpi-label", text: p.proof_type.replace(/_/g, " ") }),
-        el("div", { class: "proof-code", text: `HTTP ${p.http_status}` }),
-        el("div", { class: "muted", text: `REJECTED (PROVEN DEAD) — ${p.detail}` }),
-        el("div", { class: "mono muted", style: "margin-top:4px;", text: `old_fp=${shortFp(p.old_ref_fingerprint)}` }),
-      ]));
+    if (r.proofs && r.proofs.length) {
+      for (const p of r.proofs) {
+        proofGrid.appendChild(el("div", { class: "proof-card pass" }, [
+          el("div", { class: "kpi-label", text: p.proof_type.replace(/_/g, " ") }),
+          el("div", { class: "proof-code", text: `HTTP ${p.http_status}` }),
+          el("div", { class: "muted", text: `REJECTED (PROVEN DEAD) — ${p.detail}` }),
+          el("div", { class: "mono muted", style: "margin-top:4px;", text: `old_fp=${shortFp(p.old_ref_fingerprint)}` }),
+        ]));
+      }
+    } else {
+      proofGrid.appendChild(el("div", { class: "muted", text: "No rotation executed — human approval required before rotating or closing." }));
     }
+
     root.appendChild(el("div", { class: "card" }, [
       el("div", { class: "card-head" }, [
         el("h2", { text: "Rejection Proof Gate" }),
-        el("span", { class: "badge b-ok", text: "GATE SATISFIED" }),
+        el("span", { class: `badge ${r.can_close ? "b-ok" : "b-err"}`, text: r.can_close ? "GATE SATISFIED" : "BLOCKED" }),
       ]),
       proofGrid,
-      el("div", { class: "notice ok", text: "Closure gate satisfied: both the old secret and the old session token were rejected after rotation." }),
+      el("div", {
+        class: "notice " + (r.can_close ? "ok" : "err"),
+        text: r.can_close
+          ? "Closure gate satisfied: both the old secret and the old session token were rejected after rotation."
+          : "Blocked from closing: " + (r.closure_block_reasons || []).join("; "),
+      }),
     ]));
 
     root.appendChild(el("div", { class: "grid-2" }, [
@@ -257,7 +306,7 @@
       ]),
       el("div", { class: "card" }, [
         el("div", { class: "card-head" }, [el("h2", { text: "Attributed Process Tree" })]),
-        el("div", { class: "tree" }, [r.process_tree ? renderTreeNode(r.process_tree, true) : el("div", { class: "muted", text: "None" })]),
+        el("div", { class: "tree" }, [r.process_tree ? renderTreeNode(r.process_tree, true) : el("div", { class: "muted", text: "No host process tree observed (breach feed match only — UNKNOWN ORIGIN)." })]),
       ]),
     ]));
 
@@ -265,7 +314,7 @@
       el("tr", {}, [
         el("td", { class: "mono", text: fmtClock(a.created_at) }),
         el("td", { class: "mono", text: a.action_type }),
-        el("td", {}, [el("span", { class: "badge b-ok", text: a.status })]),
+        el("td", {}, [el("span", { class: `badge ${a.status === "done" ? "b-ok" : "b-high"}`, text: a.status })]),
         el("td", { class: "mono", text: JSON.stringify(a.detail) }),
       ])
     );
@@ -315,7 +364,7 @@
           btn.disabled = false;
           dot.className = "dot ok";
           st.textContent = "REAL SNAPSHOT";
-          setNotice("Replay complete — click either incident ID below to inspect the HTTP 401 proof receipt.");
+          setNotice("Replay complete — click any of the 4 verdict incidents to inspect its proof receipt & closure gate.");
         }
       }, delay));
     });
@@ -342,7 +391,7 @@
     renderStaticSections();
     renderStages(STAGES.length);
     renderEvents(DATA.events);
-    setNotice("Showing completed real run " + DATA.run.run_id + " — press Replay Run to animate the recorded timeline.");
+    setNotice("Showing real eBPF run " + DATA.run.run_id + " + 4-source synthetic PS #1 feed correlation — click Replay Run to animate.");
     document.getElementById("replay-btn").addEventListener("click", startReplay);
     window.addEventListener("hashchange", syncRoute);
     syncRoute();

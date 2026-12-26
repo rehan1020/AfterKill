@@ -48,6 +48,7 @@ class BreachFeedImporter:
         matched_secrets: list[dict[str, Any]] = []
         new_entries = 0
         new_incidents = 0
+        duplicate_sightings = 0
 
         self.db.execute(
             """
@@ -79,9 +80,9 @@ class BreachFeedImporter:
             sec = self.inventory.find_by_fingerprint(fp)
             if sec is not None:
                 matched_secrets.append(sec)
-                dedup_key = f"breach:{bundle_id}:{fp}"
-                # Feed-only discovery starts as UNKNOWN_ORIGIN (can be upgraded
-                # to CONFIRMED_PATH if host evidence is later correlated).
+                # Cross-source deduplication key: one feed incident per leaked secret
+                # fingerprint even when reported by multiple scattered threat-intel feeds.
+                dedup_key = f"breach:fp:{sec['fingerprint'].lower()}"
                 severity, score = _feed_only_severity(sec["privilege"])
                 inc_id = f"inc-{uuid.uuid4().hex[:12]}"
                 created = self.db.execute(
@@ -101,7 +102,7 @@ class BreachFeedImporter:
                         dedup_key,
                         sec["id"],
                         sec["path"],
-                        fp,
+                        sec["fingerprint"],
                         severity,
                         score,
                         ts,
@@ -113,8 +114,17 @@ class BreachFeedImporter:
                     self.db.log_audit(
                         event="breach_feed_incident_created",
                         incident_id=inc_id,
-                        detail={"bundle_id": bundle_id, "fingerprint": fp, "secret_path": sec["path"]},
+                        detail={"bundle_id": bundle_id, "source": source, "fingerprint": sec["fingerprint"], "secret_path": sec["path"]},
                     )
+                else:
+                    duplicate_sightings += 1
+                    existing_inc = self.db.query_one("SELECT incident_id FROM incidents WHERE dedup_key = ?", (dedup_key,))
+                    if existing_inc:
+                        self.db.log_audit(
+                            event="breach_sighting_deduplicated",
+                            incident_id=existing_inc["incident_id"],
+                            detail={"bundle_id": bundle_id, "source": source, "source_ref": source_ref},
+                        )
 
         if not already_imported:
             self.db.execute(
@@ -124,10 +134,12 @@ class BreachFeedImporter:
 
         return {
             "bundle_id": bundle_id,
+            "source": source,
             "duplicate_bundle": already_imported,
             "entry_count": len(entries),
             "new_entries": new_entries,
             "matched_count": len(matched_secrets),
+            "duplicate_sightings_collapsed": duplicate_sightings,
             "new_incidents": new_incidents,
             "matched_fingerprints": sorted({s["fingerprint"] for s in matched_secrets}),
         }

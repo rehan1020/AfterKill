@@ -1,10 +1,28 @@
 # AfterKill v2
 
-**Killing the process doesn’t un-steal the key.**
+**PS #1 — Dark-Web Leak & Exposed-Credential Early Warning System**
 
-`AfterKill v2` is a Linux kernel-to-containment security monitor built on eBPF, SQLite, Podman, and an offline-first polling web console. It extends `eBPF-Shield` (v1) to answer the question traditional process killers leave open: **after a malicious process is terminated, which secrets did it reach, and are they now dead?**
+*Killing the process doesn’t un-steal the key.*
+
+**Live 24/7 Replay Demo:** https://afterkill.rehan01shashi.workers.dev *(real Fedora 44 eBPF snapshot + 4-source synthetic offline threat-intel feeds)*
+
+`AfterKill v2` correlates **scattered dark-web/leak threat-intel feeds** with **real Linux eBPF host telemetry** to catch exposed credentials and leaked tokens early, eliminate alert fatigue via cross-source deduplication and deterministic severity scoring, rotate compromised secrets automatically, and **prove with HTTP `401` that old secrets and sessions are dead**.
 
 > **Platform:** Linux (tested on Fedora 44 WSL2, kernel `6.6.87.2-microsoft-standard-WSL2`) · **Runtime:** Python 3.10+, BCC, SQLite (WAL), Podman · **Mode:** Offline-first, sandboxed demo with fake secrets only
+
+---
+
+## PS #1 Problem Statement Mapping
+
+| PS #1 Requirement | How AfterKill v2 Solves It |
+| :--- | :--- |
+| **Exposed credentials & leaked tokens** | SHA-256 fingerprint-only secret inventory (`afterkill/inventory.py`) tracking `.env` API tokens, SSH keys, and service secrets with **zero plaintext values stored**. |
+| **Scattered threat-intel sources** | Offline multi-source breach bundle importer (`afterkill/feed.py`) ingesting synthetic dark-web combo dumps, paste-site mirrors, stealer-log archives, and public-repo leaks. |
+| **Alert fatigue & slow manual triage** | **Cross-source deduplication** (`dedup_key = breach:fp:<sha256>`) collapses repeated sightings across feeds into one unique incident ranked by `verdict × privilege`. Unmatched noise is filtered out automatically. |
+| **Early warning before account takeover** | `PRE_LEAK_WARNING` catches exfiltration *before* a token appears on dark-web feeds; `CONFIRMED_PATH` links a leak match to the exact multi-process host tree; `UNKNOWN_ORIGIN` rotates feed-only leaks and flags investigation; `WATCH` requests human approval. |
+| **Prevent unauthorized access** | Loopback `mock_auth` rotates secrets & revokes active sessions automatically (`afterkill/contain.py`); closure gate (`afterkill/receipt.py`) refuses `CLOSED` until **both** old secret and old session return **HTTP `401`**. |
+
+> **Transparency:** Host syscall telemetry, multi-process tree tracing, cgroup-scoped SIGKILL, and internal sink SHA-256 receipts come from **real eBPF + Podman executions**. Dark-web/leak bundles use **synthetic offline JSON feeds** (no live scraping or external APIs).
 
 ---
 
@@ -180,7 +198,7 @@ python3 -m pytest -v
 ```
 
 Latest verified results on Fedora 44 WSL2 (`6.6.87.2-microsoft-standard-WSL2`, BCC `0.35.0`, Podman `5.8.11`, SQLite `3.51.2`):
-- **Automated suite**: `79 passed, 0 failed` (`6.71s`) — covers legacy v1 behavior (including `/proc/self/maps` fix), Phases 1–6, `ml_only` rotation block, cgroup kill-switch refusal, and web auth/CSRF/rate-limit/no-SSE/no-CDN checks.
+- **Automated suite**: `80 passed, 0 failed` (`9.86s`) — covers legacy v1 behavior (including `/proc/self/maps` fix), Phases 1–6 (including cross-source breach-feed deduplication), `ml_only` rotation block, cgroup kill-switch refusal, and web auth/CSRF/rate-limit/no-SSE/no-CDN checks.
 - **Live eBPF probe verification**: exact `local_pid`/`global_pid` mapping, `openat` hit+miss (`ret >= 0` / `< 0`), `connect` IP:port, `sched_process_exec`, zero `write()` canary leakage, single `ptrace` event, `lost_v1=0`, `lost_v2=0`.
 - **Kill-switch negative tests**: verified refusal against live `sensor`, `web`, and `shell` PIDs (all remained alive).
 - **End-to-end live demo runs**: `10/10` consecutive acceptance runs passed (`6.9s–7.2s` each) and `13/13` total recorded runs (`351` traced events, `52/52` HTTP `401` rejection proofs, `13` hash-only sink receipts, `0` leftover containers/run dirs, `0` plaintext secret matches in logs/DB).

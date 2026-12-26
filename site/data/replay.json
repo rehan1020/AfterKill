@@ -1,5 +1,6 @@
 {
   "mode": "recorded_run_replay",
+  "problem_statement": "PS #1 \u2014 Dark-Web Leak & Exposed-Credential Early Warning System",
   "captured_on": "Fedora 44 WSL2 \u00b7 kernel 6.6.87.2-microsoft-standard-WSL2 \u00b7 BCC 0.35.0 \u00b7 Podman 5.8.11",
   "repo_url": "https://github.com/rehan1020/AfterKill",
   "metrics": {
@@ -8,11 +9,54 @@
     "total_events": 405,
     "latest_event_count": 27,
     "killed_total": 89,
-    "secret_count": 2,
-    "rotated_secrets": 2,
+    "secret_count": 4,
+    "rotated_secrets": 3,
     "proofs_total": 60,
     "proofs_passed": 60,
     "sink_receipts": 15
+  },
+  "feed_summary": {
+    "sources_monitored": 4,
+    "raw_sightings": 19,
+    "noise_filtered": 14,
+    "matched_sightings": 5,
+    "duplicate_sightings_collapsed": 3,
+    "unique_leaked_credentials": 2,
+    "noise_reduction_pct": 89.5,
+    "bundles": [
+      {
+        "bundle_id": "dw-combo-2026-12a",
+        "source": "darkweb-combo-feed (synthetic)",
+        "entry_count": 7,
+        "matched_count": 2,
+        "duplicate_sightings_collapsed": 0,
+        "new_incidents": 2
+      },
+      {
+        "bundle_id": "paste-mirror-2026-12b",
+        "source": "paste-site-mirror (synthetic)",
+        "entry_count": 4,
+        "matched_count": 1,
+        "duplicate_sightings_collapsed": 1,
+        "new_incidents": 0
+      },
+      {
+        "bundle_id": "stealer-archive-2026-12c",
+        "source": "stealer-log-archive (synthetic)",
+        "entry_count": 5,
+        "matched_count": 1,
+        "duplicate_sightings_collapsed": 1,
+        "new_incidents": 0
+      },
+      {
+        "bundle_id": "public-repo-scan-2026-12d",
+        "source": "public-repo-leaks (synthetic)",
+        "entry_count": 3,
+        "matched_count": 1,
+        "duplicate_sightings_collapsed": 1,
+        "new_incidents": 0
+      }
+    ]
   },
   "run": {
     "run_id": "20261226145930-ba13f2",
@@ -617,7 +661,7 @@
   ],
   "incidents": [
     {
-      "incident_id": "inc-37f5d18e5b58",
+      "incident_id": "inc-f3f0066f8a53",
       "run_id": "20261226145930-ba13f2",
       "status": "CLOSED",
       "verdict": "CONFIRMED_PATH",
@@ -637,13 +681,13 @@
       "ml_score": -0.42,
       "secret": {
         "path": "/sandbox/secrets/.env",
-        "fingerprint": "b64a76a3b1903a7ed2febdaa34c9914e1161fa926f0e16f3bef4a285870d15ef",
-        "original_fingerprint": "8e11b749061fc158b5246471818a7296e59321b4bf3147aee7185681afedfa7e",
+        "fingerprint": "af280a2228dcd169a92e2ae9cab18414e7aa7a2f38b1260f1acc094451a73f8e",
+        "original_fingerprint": "b64a76a3b1903a7ed2febdaa34c9914e1161fa926f0e16f3bef4a285870d15ef",
         "owner": "demo-app",
         "service": "demo-api",
         "privilege": "critical",
         "rotation_method": "mock_auth_rotate",
-        "active_key_version": 6,
+        "active_key_version": 2,
         "status": "rotated"
       },
       "process_tree": {
@@ -864,11 +908,11 @@
         {
           "action_type": "rotate_secret",
           "status": "done",
-          "created_at": 1798277376.3657165,
+          "created_at": 1798283333.4288769,
           "detail": {
-            "key_version": 6,
-            "new_fingerprint": "b64a76a3b1903a7ed2febdaa34c9914e1161fa926f0e16f3bef4a285870d15ef",
-            "old_fingerprint": "8e11b749061fc158b5246471818a7296e59321b4bf3147aee7185681afedfa7e",
+            "key_version": 2,
+            "new_fingerprint": "af280a2228dcd169a92e2ae9cab18414e7aa7a2f38b1260f1acc094451a73f8e",
+            "old_fingerprint": "0b4c25f3fca7808ba127f325fab06732c42a5ff34e12fd00738f13202b436368",
             "secret_path": "/sandbox/secrets/.env",
             "service": "demo-api"
           }
@@ -876,7 +920,7 @@
         {
           "action_type": "revoke_sessions",
           "status": "done",
-          "created_at": 1798277376.3727093,
+          "created_at": 1798283333.4291637,
           "detail": {
             "service": "demo-api",
             "sessions_revoked": 1
@@ -886,29 +930,30 @@
       "proofs": [
         {
           "proof_type": "old_secret_rejected",
-          "old_ref_fingerprint": "8e11b749061fc158b5246471818a7296e59321b4bf3147aee7185681afedfa7e",
+          "old_ref_fingerprint": "0b4c25f3fca7808ba127f325fab06732c42a5ff34e12fd00738f13202b436368",
           "http_status": 401,
           "rejected": true,
           "detail": "secret_rotated",
-          "verified_at": 1798277376.3980038
+          "verified_at": 1798283333.430798
         },
         {
           "proof_type": "old_session_rejected",
-          "old_ref_fingerprint": "074c4f90c707375479717483c72a14f87762352c095a671d8b7aaff4a5116289",
+          "old_ref_fingerprint": "f1254d8bc58e4e9dc5655c2a6dae74f5ad9219230ae5751cb8d3a8211216591c",
           "http_status": 401,
           "rejected": true,
           "detail": "session_revoked",
-          "verified_at": 1798277376.4066541
+          "verified_at": 1798283333.4337487
         }
       ],
       "can_close": true,
       "closure_block_reasons": [],
-      "created_at": 1798277376.3242245,
-      "updated_at": 1798277376.5440557,
-      "closed_at": 1798277376.5440557
+      "created_at": 1798283333.4215248,
+      "updated_at": 1798283333.4371622,
+      "closed_at": 1798283333.4371622,
+      "provenance": "live_ebpf_podman_run"
     },
     {
-      "incident_id": "inc-64cba79061c5",
+      "incident_id": "inc-8902f7446af7",
       "run_id": "20261226145930-ba13f2",
       "status": "CLOSED",
       "verdict": "PRE_LEAK_WARNING",
@@ -928,13 +973,13 @@
       "ml_score": -0.42,
       "secret": {
         "path": "/sandbox/secrets/id_ed25519",
-        "fingerprint": "b8cbef5ff9bdcff363b0da5aecf73fa4dbef2d077dcc51cd4b227a7845cc0281",
-        "original_fingerprint": "f19325c10f7e443f596f7183bb0a087177c04ecab442a6accea2e2f3efb5f9f3",
+        "fingerprint": "334313fb79ef0f1a6b54beecf46069c44216834074d3dac96c9b137b76fad5e7",
+        "original_fingerprint": "b8cbef5ff9bdcff363b0da5aecf73fa4dbef2d077dcc51cd4b227a7845cc0281",
         "owner": "demo-ops",
         "service": "demo-ssh",
         "privilege": "high",
         "rotation_method": "mock_auth_rotate",
-        "active_key_version": 6,
+        "active_key_version": 2,
         "status": "rotated"
       },
       "process_tree": {
@@ -1155,11 +1200,11 @@
         {
           "action_type": "rotate_secret",
           "status": "done",
-          "created_at": 1798277376.43864,
+          "created_at": 1798283333.4430985,
           "detail": {
-            "key_version": 6,
-            "new_fingerprint": "b8cbef5ff9bdcff363b0da5aecf73fa4dbef2d077dcc51cd4b227a7845cc0281",
-            "old_fingerprint": "f19325c10f7e443f596f7183bb0a087177c04ecab442a6accea2e2f3efb5f9f3",
+            "key_version": 2,
+            "new_fingerprint": "334313fb79ef0f1a6b54beecf46069c44216834074d3dac96c9b137b76fad5e7",
+            "old_fingerprint": "eaf49c718f90910bce9fb8fe3ad9e8dd254749fa43b4e5701b7b468756161bb5",
             "secret_path": "/sandbox/secrets/id_ed25519",
             "service": "demo-ssh"
           }
@@ -1167,7 +1212,7 @@
         {
           "action_type": "revoke_sessions",
           "status": "done",
-          "created_at": 1798277376.4535732,
+          "created_at": 1798283333.443392,
           "detail": {
             "service": "demo-ssh",
             "sessions_revoked": 1
@@ -1177,56 +1222,245 @@
       "proofs": [
         {
           "proof_type": "old_secret_rejected",
-          "old_ref_fingerprint": "f19325c10f7e443f596f7183bb0a087177c04ecab442a6accea2e2f3efb5f9f3",
+          "old_ref_fingerprint": "eaf49c718f90910bce9fb8fe3ad9e8dd254749fa43b4e5701b7b468756161bb5",
           "http_status": 401,
           "rejected": true,
           "detail": "secret_rotated",
-          "verified_at": 1798277376.4808502
+          "verified_at": 1798283333.445976
         },
         {
           "proof_type": "old_session_rejected",
-          "old_ref_fingerprint": "5122de021fa7930e5c98b070be590f454a616746a50760bbf394a2ab2565924e",
+          "old_ref_fingerprint": "20111ff3a1519bdb48f201406c3b33e902b49f86d71f19cc07b333aa33a7de8f",
           "http_status": 401,
           "rejected": true,
           "detail": "session_revoked",
-          "verified_at": 1798277376.492407
+          "verified_at": 1798283333.449477
         }
       ],
       "can_close": true,
       "closure_block_reasons": [],
-      "created_at": 1798277376.333663,
-      "updated_at": 1798277376.567634,
-      "closed_at": 1798277376.567634
+      "created_at": 1798283333.4221272,
+      "updated_at": 1798283333.4520166,
+      "closed_at": 1798283333.4520166,
+      "provenance": "live_ebpf_podman_run"
+    },
+    {
+      "incident_id": "inc-a96c443ed5ef",
+      "run_id": "20261226145930-ba13f2",
+      "status": "CLOSED",
+      "verdict": "UNKNOWN_ORIGIN",
+      "severity": "high",
+      "severity_score": 78,
+      "recommended_action": "rotate_and_investigate",
+      "approval_required": false,
+      "breach_match": true,
+      "host_read": false,
+      "host_connect": false,
+      "rule_matched": true,
+      "rules": [
+        "sensitive_file_access(2x)",
+        "secret_exfil_to_network"
+      ],
+      "ml_only": false,
+      "ml_score": -0.42,
+      "secret": {
+        "path": "/sandbox/config/billing_webhook.env",
+        "fingerprint": "0a06191ccda0796aa6c240e2aad8573a958e196015e9e4e2ada178c2f52bbb09",
+        "original_fingerprint": "e3c2adce4ee8d722bd4dab8bc2aebe491931524db1d7c9536e6b5d6b8bf6e70f",
+        "owner": "billing",
+        "service": "billing-webhook",
+        "privilege": "high",
+        "rotation_method": "mock_auth_rotate",
+        "active_key_version": 2,
+        "status": "rotated"
+      },
+      "process_tree": null,
+      "actions": [
+        {
+          "action_type": "rotate_secret",
+          "status": "done",
+          "created_at": 1798283333.4579058,
+          "detail": {
+            "key_version": 2,
+            "new_fingerprint": "0a06191ccda0796aa6c240e2aad8573a958e196015e9e4e2ada178c2f52bbb09",
+            "old_fingerprint": "e3c2adce4ee8d722bd4dab8bc2aebe491931524db1d7c9536e6b5d6b8bf6e70f",
+            "secret_path": "/sandbox/config/billing_webhook.env",
+            "service": "billing-webhook"
+          }
+        },
+        {
+          "action_type": "revoke_sessions",
+          "status": "done",
+          "created_at": 1798283333.4581928,
+          "detail": {
+            "service": "billing-webhook",
+            "sessions_revoked": 1
+          }
+        }
+      ],
+      "proofs": [
+        {
+          "proof_type": "old_secret_rejected",
+          "old_ref_fingerprint": "e3c2adce4ee8d722bd4dab8bc2aebe491931524db1d7c9536e6b5d6b8bf6e70f",
+          "http_status": 401,
+          "rejected": true,
+          "detail": "secret_rotated",
+          "verified_at": 1798283333.4616892
+        },
+        {
+          "proof_type": "old_session_rejected",
+          "old_ref_fingerprint": "60a6416953c0134899e08a4ef49e089ba5acf0ed80f27ed41a1051a00db86ad0",
+          "http_status": 401,
+          "rejected": true,
+          "detail": "session_revoked",
+          "verified_at": 1798283333.4641309
+        }
+      ],
+      "can_close": true,
+      "closure_block_reasons": [],
+      "created_at": 1798283333.4231775,
+      "updated_at": 1798283333.467401,
+      "closed_at": 1798283333.467401,
+      "provenance": "synthetic_ps1_correlation_scenario"
+    },
+    {
+      "incident_id": "inc-60023cf75989",
+      "run_id": "ps1-watch-check",
+      "status": "AWAITING_APPROVAL",
+      "verdict": "WATCH",
+      "severity": "low",
+      "severity_score": 25,
+      "recommended_action": "request_approval",
+      "approval_required": true,
+      "breach_match": false,
+      "host_read": true,
+      "host_connect": false,
+      "rule_matched": false,
+      "rules": [],
+      "ml_only": false,
+      "ml_score": null,
+      "secret": {
+        "path": "/sandbox/config/readonly_analytics.env",
+        "fingerprint": "b6d1e38f782d3ab42c10d046dc90cf8539d256718af098dbad33ef43e43ef022",
+        "original_fingerprint": "b6d1e38f782d3ab42c10d046dc90cf8539d256718af098dbad33ef43e43ef022",
+        "owner": "analytics",
+        "service": "analytics-ro",
+        "privilege": "low",
+        "rotation_method": "human_approval_rotate",
+        "active_key_version": 1,
+        "status": "active"
+      },
+      "process_tree": {
+        "pid": 4102,
+        "ppid": 1,
+        "root_pid": 4102,
+        "comm": "report-job",
+        "exe": "",
+        "cgroup_id": 0,
+        "started_ns": 1000000000,
+        "files_read": [
+          {
+            "path": "/sandbox/config/readonly_analytics.env",
+            "dirfd": -100,
+            "flags": 0,
+            "ret": 3,
+            "timestamp_ns": 1000000000
+          }
+        ],
+        "files_failed": [],
+        "connections": [],
+        "children": [],
+        "tree_pids": [
+          4102
+        ],
+        "tree_files_read": [
+          "/sandbox/config/readonly_analytics.env"
+        ],
+        "tree_connections": []
+      },
+      "actions": [
+        {
+          "action_type": "awaiting_human_approval",
+          "status": "pending",
+          "created_at": 1798283333.4710064,
+          "detail": {
+            "verdict": "WATCH"
+          }
+        }
+      ],
+      "proofs": [],
+      "can_close": false,
+      "closure_block_reasons": [
+        "awaiting human approval and containment",
+        "missing verification proof: old_secret_rejected",
+        "missing verification proof: old_session_rejected"
+      ],
+      "created_at": 1798283333.4253008,
+      "updated_at": 1798283333.4253008,
+      "closed_at": null,
+      "provenance": "synthetic_ps1_correlation_scenario"
     }
   ],
   "secrets": [
     {
+      "id": 4,
+      "path": "/sandbox/config/readonly_analytics.env",
+      "fingerprint": "b6d1e38f782d3ab42c10d046dc90cf8539d256718af098dbad33ef43e43ef022",
+      "file_fingerprint": "b6d1e38f782d3ab42c10d046dc90cf8539d256718af098dbad33ef43e43ef022",
+      "owner": "analytics",
+      "service": "analytics-ro",
+      "privilege": "low",
+      "rotation_method": "human_approval_rotate",
+      "active_key_version": 1,
+      "status": "active",
+      "last_rotated_at": null,
+      "updated_at": 1798283333.381738,
+      "original_note": "synthetic PS #1 demo secret"
+    },
+    {
+      "id": 3,
+      "path": "/sandbox/config/billing_webhook.env",
+      "fingerprint": "0a06191ccda0796aa6c240e2aad8573a958e196015e9e4e2ada178c2f52bbb09",
+      "file_fingerprint": "e3c2adce4ee8d722bd4dab8bc2aebe491931524db1d7c9536e6b5d6b8bf6e70f",
+      "owner": "billing",
+      "service": "billing-webhook",
+      "privilege": "high",
+      "rotation_method": "mock_auth_rotate",
+      "active_key_version": 2,
+      "status": "rotated",
+      "last_rotated_at": 1798283333.457482,
+      "updated_at": 1798283333.457482,
+      "original_note": "synthetic PS #1 demo secret"
+    },
+    {
       "id": 1,
       "path": "/sandbox/secrets/.env",
-      "fingerprint": "b64a76a3b1903a7ed2febdaa34c9914e1161fa926f0e16f3bef4a285870d15ef",
-      "file_fingerprint": "628b95dc33d30d4a8cd76960f9277fad87b23cc539e3cada577dab710b9d9f5c",
+      "fingerprint": "af280a2228dcd169a92e2ae9cab18414e7aa7a2f38b1260f1acc094451a73f8e",
+      "file_fingerprint": "b64a76a3b1903a7ed2febdaa34c9914e1161fa926f0e16f3bef4a285870d15ef",
       "owner": "demo-app",
       "service": "demo-api",
       "privilege": "critical",
       "rotation_method": "mock_auth_rotate",
-      "active_key_version": 6,
+      "active_key_version": 2,
       "status": "rotated",
-      "last_rotated_at": 1798277376.3484113,
-      "updated_at": 1798277376.3484113
+      "last_rotated_at": 1798283333.42842,
+      "updated_at": 1798283333.42842,
+      "original_note": "live sandbox fake .env"
     },
     {
       "id": 2,
       "path": "/sandbox/secrets/id_ed25519",
-      "fingerprint": "b8cbef5ff9bdcff363b0da5aecf73fa4dbef2d077dcc51cd4b227a7845cc0281",
-      "file_fingerprint": "f19325c10f7e443f596f7183bb0a087177c04ecab442a6accea2e2f3efb5f9f3",
+      "fingerprint": "334313fb79ef0f1a6b54beecf46069c44216834074d3dac96c9b137b76fad5e7",
+      "file_fingerprint": "b8cbef5ff9bdcff363b0da5aecf73fa4dbef2d077dcc51cd4b227a7845cc0281",
       "owner": "demo-ops",
       "service": "demo-ssh",
       "privilege": "high",
       "rotation_method": "mock_auth_rotate",
-      "active_key_version": 6,
+      "active_key_version": 2,
       "status": "rotated",
-      "last_rotated_at": 1798277376.4312217,
-      "updated_at": 1798277376.4312217
+      "last_rotated_at": 1798283333.4426582,
+      "updated_at": 1798283333.4426582,
+      "original_note": "live sandbox fake SSH key"
     }
   ]
 }

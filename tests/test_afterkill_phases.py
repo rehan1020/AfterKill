@@ -169,10 +169,35 @@ def test_phase3_feed_deduplicates_double_import(env) -> None:
     assert r2["duplicate_bundle"] is True
     assert r2["new_entries"] == 0
     assert r2["new_incidents"] == 0
+    assert r2["duplicate_sightings_collapsed"] == 1
 
     rows = db.query_all("SELECT * FROM incidents")
     assert len(rows) == 1
     assert not db.contains_plaintext(fake_api)
+
+
+def test_phase3_cross_source_dedup_eliminates_alert_fatigue(env) -> None:
+    db: AfterKillDB = env["db"]
+    inv: SecretInventory = env["inventory"]
+    feed: BreachFeedImporter = env["feed"]
+
+    fake_api = "ak_fake_scattered_002"
+    fp = sha256_text(fake_api)
+    inv.register_secret("/sandbox/secrets/.env", fp, "app", "demo-api", "critical", "mock_auth_rotate")
+
+    bundles = [
+        {"bundle_id": "dw-combo-1", "source": "darkweb-combo-feed", "entries": [{"fingerprint": fp}, {"fingerprint": sha256_text("noise-a")}]},
+        {"bundle_id": "paste-2", "source": "paste-site-mirror", "entries": [{"fingerprint": fp}, {"fingerprint": sha256_text("noise-b")}]},
+        {"bundle_id": "stealer-3", "source": "stealer-log-archive", "entries": [{"fingerprint": fp}, {"fingerprint": sha256_text("noise-c")}]},
+    ]
+    results = [feed.import_bundle(b) for b in bundles]
+
+    assert results[0]["new_incidents"] == 1
+    assert results[1]["new_incidents"] == 0 and results[1]["duplicate_sightings_collapsed"] == 1
+    assert results[2]["new_incidents"] == 0 and results[2]["duplicate_sightings_collapsed"] == 1
+    assert len(db.query_all("SELECT * FROM incidents")) == 1
+    assert len(db.query_all("SELECT * FROM breach_bundles")) == 3
+    assert len(db.query_all("SELECT * FROM breach_entries WHERE fingerprint = ?", (fp,))) == 3
 
 
 # ---------------------------------------------------------------------------
