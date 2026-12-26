@@ -201,7 +201,8 @@ Latest verified results on Fedora 44 WSL2 (`6.6.87.2-microsoft-standard-WSL2`, B
 - **Automated suite**: `80 passed, 0 failed` (`9.86s`) — covers legacy v1 behavior (including `/proc/self/maps` fix), Phases 1–6 (including cross-source breach-feed deduplication), `ml_only` rotation block, cgroup kill-switch refusal, and web auth/CSRF/rate-limit/no-SSE/no-CDN checks.
 - **Live eBPF probe verification**: exact `local_pid`/`global_pid` mapping, `openat` hit+miss (`ret >= 0` / `< 0`), `connect` IP:port, `sched_process_exec`, zero `write()` canary leakage, single `ptrace` event, `lost_v1=0`, `lost_v2=0`.
 - **Kill-switch negative tests**: verified refusal against live `sensor`, `web`, and `shell` PIDs (all remained alive).
-- **End-to-end live demo runs**: `10/10` consecutive acceptance runs passed (`6.9s–7.2s` each) and `13/13` total recorded runs (`351` traced events, `52/52` HTTP `401` rejection proofs, `13` hash-only sink receipts, `0` leftover containers/run dirs, `0` plaintext secret matches in logs/DB).
+- **End-to-end live demo runs**: `10/10` consecutive acceptance runs passed (`6.9s–7.2s` each) and `15/15` total recorded runs (`405` traced events, `60/60` HTTP `401` rejection proofs, `15` hash-only sink receipts, `0` leftover containers/run dirs, `0` plaintext secret matches in logs/DB).
+- **Cross-source PS #1 feed replay**: `4` scattered synthetic feeds → `19` raw sightings → `14` unmatched noise filtered → `3` duplicates collapsed → `2` unique leaked credentials (**`89.5%` noise reduction**), producing all 4 verdicts (`CONFIRMED_PATH`, `PRE_LEAK_WARNING`, `UNKNOWN_ORIGIN`, `WATCH`).
 - **Tunnel lifecycle**: verified `GET /login` → `200` and `GET /api/state` → `401` over HTTPS, dropping to `530` immediately after `scripts/stop_afterkill.sh`. *(Manual check on a physical phone over mobile data is recommended before live presentation.)*
 
 ---
@@ -227,8 +228,11 @@ dashboard/           # Legacy v1 Rich TUI dashboard
 scripts/
   start_afterkill.sh # One-command startup (sensor + web + optional tunnel)
   stop_afterkill.sh  # One-command shutdown (tunnel first, then stack & cleanup)
+  export_replay.py   # Exports real DB run + 4-source PS #1 scenario to site/data/
+site/                # Live 24/7 Cloudflare Workers demo console (no CDN, zero secrets)
 tests/               # Unit, integration, sandbox & dashboard security tests
 docs/
+  USAGE_GUIDE.md     # Step-by-step setup, demo & troubleshooting guide
   ARCHITECTURE.md    # Technical deep dive for AfterKill v2
   DEMO_VIDEO_CHECKLIST.md
 main.py              # Legacy v1 CLI (train / detect / --dry-run)
@@ -265,7 +269,7 @@ sudo python3 main.py detect
 - [docs/USAGE_GUIDE.md](docs/USAGE_GUIDE.md) — Full step-by-step usage, demo walkthrough, verification & troubleshooting guide
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Internal design, BPF maps, SQLite schema, IPC & isolation details
 - [docs/DEMO_VIDEO_CHECKLIST.md](docs/DEMO_VIDEO_CHECKLIST.md) — Backup demo recording shot list
-- [site/](site/) — Static **recorded-run replay** ready for zero-card **Cloudflare Pages** / **GitHub Pages** deployment (set build output directory to `site`, no build command)
+- [site/](site/) — Hosted 24/7 interactive demo console deployed on Cloudflare Workers at https://afterkill.rehan01shashi.workers.dev (ambient `SIM` monitoring + feed scan cycle overlaid with real exported Fedora 44 `EBPF` attack replay & HTTP `401` proofs)
 - [SECURITY.md](SECURITY.md) — Threat model & safety invariants
 - [CONTRIBUTING.md](CONTRIBUTING.md) — Local development & contributor rules
 - [LICENSE](LICENSE) — MIT License

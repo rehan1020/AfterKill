@@ -20,5 +20,6 @@ python3 -m pytest -v
 - [ ] All tests pass in Fedora 44 WSL2 (`python3 -m pytest -v`).
 - [ ] No plaintext secrets or generated runtime files (`data/`, `*.db`, logs) are staged.
 - [ ] If touching `afterkill/web.py`, confirm zero `http://`/`https://` URLs, zero `EventSource`/`WebSocket`, and zero file-upload/free-text inputs.
+- [ ] If touching `site/` or `scripts/export_replay.py`, run `node --check site/app.js`, confirm zero external CDN assets and zero plaintext secrets in `site/data/replay.json`.
 - [ ] If touching `ebpf/probes.py` or `afterkill/sandbox.py`, run a live end-to-end demo via `scripts/start_afterkill.sh --no-tunnel` and verify `0` leftover containers via `scripts/stop_afterkill.sh`.
 - [ ] Update `README.md` or `docs/ARCHITECTURE.md` if behavior or setup changes.

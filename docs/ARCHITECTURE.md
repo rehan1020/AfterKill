@@ -55,7 +55,7 @@ Database location defaults to `/var/lib/afterkill/afterkill.db` (native Linux ex
 - `processes` — `(run_id, pid)` unique process nodes with `ppid`, `root_pid`, `comm`, `exe`, `cgroup_id`.
 - `events` — long-horizon event log (`fork`, `exec`, `openat`, `connect`, `sendto`, `dirfd`, `flags`, `ret`, `dest_ip`, `dest_port`, `timestamp_ns`).
 - `secrets` — `path`, `fingerprint`, `file_fingerprint`, `owner`, `service`, `privilege`, `rotation_method`, `active_key_version`, `status`. **No value column exists.**
-- `breach_bundles` / `breach_entries` — offline imported JSON bundles (`UNIQUE(bundle_id, fingerprint)`).
+- `breach_bundles` / `breach_entries` — offline imported JSON bundles (`UNIQUE(bundle_id, fingerprint)`). Cross-source deduplication uses `dedup_key = breach:fp:<sha256>` in `incidents` so the same leaked secret spotted across multiple scattered feeds produces **1** unique incident while preserving every source sighting in `breach_entries` and logging `breach_sighting_deduplicated` in `audit_log`.
 - `incidents` — correlated incidents (`dedup_key` UNIQUE), `breach_match`, `host_read`, `host_connect`, `rule_matched`, `ml_only`, `verdict`, `severity`, `severity_score`, `status`.
 - `incident_actions` — `rotate_secret`, `revoke_sessions`, or policy-blocked actions (fingerprints/counts only).
 - `verification_proofs` — `old_secret_rejected` / `old_session_rejected`, `old_ref_fingerprint`, `http_status`, `rejected`.
@@ -108,3 +108,12 @@ Teardown runs inside a `finally:` block: clears `trace_cgroups`, revokes `cgroup
 9. Stage **`rotated`**: rotate both services and revoke active sessions via `mock_auth`.
 10. Stage **`verified`**: present old secret and old session token to `mock_auth`, requiring HTTP `401` on every proof.
 11. Stage **`closed`**: pass `ReceiptBuilder` closure gate, verify `db.contains_plaintext()` is `False` for all ephemeral values, destroy container, and wipe ephemeral files.
+
+---
+
+## 7. Hosted 24/7 Demo Console (`site/`)
+
+Because static edge hosts cannot load Linux eBPF probes or run Podman sandboxes, `site/` provides a zero-dependency, zero-CDN interactive console deployed at **https://afterkill.rehan01shashi.workers.dev**:
+- **`scripts/export_replay.py`** reads the latest completed real run from `/var/lib/afterkill/afterkill.db`, runs a real isolated 4-bundle synthetic PS #1 correlation scenario (using temp SQLite + loopback `MockAuthServer`), verifies zero ephemeral secrets leaked, and writes `site/data/replay.json`.
+- **`site/app.js`** streams clearly labeled `SIM` ambient background rows and cycles a live feed scanner across all 4 threat-intel bundles. Clicking **Launch Attack Demo** overlays the real `EBPF` attack events directly onto the running stream (no screen wipe), updates all 6 stages, KPIs, tree, inventory (`v1 → v2`), all 4 verdicts, and `HTTP 401` proof receipts live, and returns to continuous monitoring once closed.
+- **`site/_headers`** applies strict CSP (`default-src 'self'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: no-referrer`.

@@ -14,6 +14,7 @@ AfterKill v2 is a **local security demonstration and research tool** designed to
 
 ## Operational Warnings
 - Keep the dashboard behind the access code when exposing it via Cloudflare Quick Tunnel, and run `sudo bash scripts/stop_afterkill.sh` immediately after your demo to terminate the tunnel.
+- Keep the hosted static demo (`site/`) strictly secret-free; `scripts/export_replay.py` scans exported JSON for plaintext secret patterns and local paths before writing `site/data/replay.json`.
 - Do **not** run legacy v1 scripts (`demo/attack_privesc.sh`, `demo/attack_file_exfil.sh`, `demo/benign_workload.sh`) on production hosts or offline environments.
 - This demo rotates secrets inside a local loopback `mock_auth` service, not production cloud IAM.
 

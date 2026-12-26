@@ -10,8 +10,8 @@ Use this checklist to record a clean 2–3 minute backup demo video in case live
 - [ ] Close unrelated browser tabs/notifications; increase screen zoom to ~110–125% for legibility.
 
 ## Shot List
-1. **Intro (10–15s)**: Show the AfterKill v2 title and tagline: *"Killing the process doesn’t un-steal the key."*
-2. **Access Gate (10s)**: Enter the access code on `/login` and unlock the dashboard (briefly point out: one button only, no shell/upload/free-text, offline/no-CDN).
+1. **Intro (10–15s)**: Show the AfterKill v2 title, PS #1 framing (*Dark-Web Leak & Exposed-Credential Early Warning System*), and tagline: *"Killing the process doesn’t un-steal the key."*
+2. **Access Gate / Live Hosted Backup (10s)**: Show the live local `/login` gate (or mention the 24/7 hosted demo at `https://afterkill.rehan01shashi.workers.dev`), noting one button only, no shell/upload/free-text, offline/no-CDN.
 3. **Launch Attack Demo (30–45s)**: Click **Launch Attack Demo** once. Capture the live polling stages flipping green in order: `detected` → `killed` → `traced` → `rotated` → `verified` → `closed`.
 4. **Process Tree (20s)**: Show the unified multi-process tree (`crun`/`sh` → `cat` reading `/sandbox/secrets/.env` and `/sandbox/secrets/id_ed25519` → `nc` connecting to internal sink IP:9000 over 2.3s later).
 5. **Verdicts Side-by-Side (20s)**: Highlight `.env` (`CONFIRMED PATH`, `critical`) and `id_ed25519` (`PRE LEAK WARNING`, `high`), both `CLOSED`.

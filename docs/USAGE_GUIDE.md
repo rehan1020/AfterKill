@@ -1,6 +1,10 @@
 # AfterKill v2 — Usage Guide
 
-Step-by-step instructions to install, run, demo, inspect, troubleshoot, and shut down **AfterKill v2**.
+**PS #1 — Dark-Web Leak & Exposed-Credential Early Warning System**
+
+**Live 24/7 Hosted Demo:** https://afterkill.rehan01shashi.workers.dev *(continuous simulated ambient monitoring + feed scanner, overlaid with a real Fedora 44 eBPF attack capture & HTTP `401` proofs)*
+
+Step-by-step instructions to install, run, demo, export snapshots, inspect, troubleshoot, and shut down **AfterKill v2**.
 
 > All commands below run inside a Linux host or the **Fedora 44 WSL2 VM**. Your Windows host OS is not modified.
 
@@ -151,8 +155,11 @@ This script:
 Run inside Fedora 44:
 
 ```bash
-# Run the full automated test suite (79 tests)
+# Run the full automated test suite (80 tests)
 python3 -m pytest -v
+
+# Regenerate the 24/7 hosted demo replay snapshot from the latest real DB run
+python3 scripts/export_replay.py
 
 # Verify privilege separation (root sensor vs non-root web server)
 ps -fp "$(cat /run/afterkill/sensor.pid)" "$(cat /run/afterkill/web.pid)" -o user,pid,cmd
@@ -197,13 +204,26 @@ The SQLite database and schema are recreated automatically on the next start.
 
 ---
 
-## 8. Recording a Backup Demo Video
+## 8. Updating the 24/7 Hosted Demo (`site/`)
+
+The static hosted console at https://afterkill.rehan01shashi.workers.dev deploys from `site/` on `main`:
+- On load, it runs a continuous v1-style ambient monitoring stream (honestly tagged **`SIM`**) and cycles across the 4 scattered threat-intel feeds every `3.2s` to demonstrate live noise filtering.
+- Clicking **Launch Attack Demo** overlays the real Fedora 44 eBPF attack capture (tagged **`EBPF`**) directly onto the running stream with inline red/emerald markers, builds the process tree live, flips all 6 stages (`detected` → `closed`), rotates secrets (`v1 → v2`), proves `HTTP 401` (`6/6`), and showcases all 4 verdicts (`CONFIRMED_PATH`, `PRE_LEAK_WARNING`, `UNKNOWN_ORIGIN`, `WATCH`).
+- To refresh `site/data/replay.json` after a new live run in Fedora 44:
+  ```bash
+  python3 scripts/export_replay.py
+  git add site/data/replay.json && git commit -m "Refresh replay snapshot" && git push
+  ```
+
+---
+
+## 9. Recording a Backup Demo Video
 
 See [DEMO_VIDEO_CHECKLIST.md](DEMO_VIDEO_CHECKLIST.md) for a ready-to-use 2–3 minute shot list.
 
 ---
 
-## 9. Legacy v1 CLI (`eBPF-Shield`)
+## 10. Legacy v1 CLI (`eBPF-Shield`)
 
 The original v1 CLI remains available for reference inside Linux/WSL2:
 ```bash
