@@ -27,7 +27,7 @@ WINDOW_SECONDS: float = 2.0
 # =============================================================================
 # Anomaly-detection parameters
 # =============================================================================
-ANOMALY_THRESHOLD: float = -0.5
+ANOMALY_THRESHOLD: float = -0.1
 """Isolation Forest score below which a window is considered anomalous."""
 
 CONTAMINATION: float = 0.05
@@ -36,10 +36,10 @@ CONTAMINATION: float = 0.05
 # =============================================================================
 # Persistence paths
 # =============================================================================
-MODEL_PATH: Path = DATA_DIR / "model.joblib"
+MODEL_PATH: Path = DATA_DIR / "baseline_model.pkl"
 """Serialised Isolation Forest model."""
 
-SCALER_PATH: Path = DATA_DIR / "scaler.joblib"
+SCALER_PATH: Path = DATA_DIR / "scaler.pkl"
 """Serialised StandardScaler fitted during training."""
 
 TRAINING_LOG_PATH: Path = DATA_DIR / "training_log.json"
@@ -47,6 +47,27 @@ TRAINING_LOG_PATH: Path = DATA_DIR / "training_log.json"
 
 FORENSIC_LOG_PATH: Path = DATA_DIR / "forensic_log.jsonl"
 """Append-only JSONL file written when a process is killed."""
+
+# =============================================================================
+# AfterKill v2 runtime paths (default to native Linux ext4 paths inside WSL2)
+# =============================================================================
+AFTERKILL_STATE_DIR: Path = Path(os.environ.get("AFTERKILL_STATE_DIR", "/var/lib/afterkill"))
+AFTERKILL_RUN_DIR: Path = Path(os.environ.get("AFTERKILL_RUN_DIR", "/run/afterkill"))
+AFTERKILL_DB_PATH: Path = Path(
+    os.environ.get("AFTERKILL_DB_PATH", str(AFTERKILL_STATE_DIR / "afterkill.db"))
+)
+AFTERKILL_CONTROL_SOCK: Path = Path(
+    os.environ.get("AFTERKILL_CONTROL_SOCK", str(AFTERKILL_RUN_DIR / "control.sock"))
+)
+AFTERKILL_EVENT_RETENTION_SECONDS: float = float(
+    os.environ.get("AFTERKILL_EVENT_RETENTION_SECONDS", "3600")
+)
+MOCK_AUTH_HOST: str = os.environ.get("AFTERKILL_MOCK_AUTH_HOST", "127.0.0.1")
+MOCK_AUTH_PORT: int = int(os.environ.get("AFTERKILL_MOCK_AUTH_PORT", "18081"))
+DASHBOARD_HOST: str = os.environ.get("AFTERKILL_DASHBOARD_HOST", "127.0.0.1")
+DASHBOARD_PORT: int = int(os.environ.get("AFTERKILL_DASHBOARD_PORT", "18080"))
+SANDBOX_NETWORK_NAME: str = os.environ.get("AFTERKILL_SANDBOX_NET", "afterkill-net")
+SANDBOX_IMAGE: str = os.environ.get("AFTERKILL_SANDBOX_IMAGE", "docker.io/library/alpine:latest")
 
 # =============================================================================
 # Process protection
@@ -205,17 +226,19 @@ MEMFD_PATTERNS: FrozenSet[str] = frozenset({
 # Adversarial robustness parameters
 # =============================================================================
 FEATURE_MIN_VALUES: List[float] = [
-    0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,  # First 8 features >= 0
-    0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,  # Remaining features >= 0
-    0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
-    0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+    0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,  # 0-7
+    0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,  # 8-15
+    0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,  # 16-23
+    0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,  # 24-31
+    0.0,                                      # 32 (non_standard_port_count)
 ]
-"""Minimum allowed values for each feature dimension."""
+"""Minimum allowed values for each feature dimension (33 total)."""
 
 FEATURE_MAX_VALUES: List[float] = [
     10000.0, 16.0, 1000.0, 1000.0, 1000.0, 1000.0, 1000.0, 1000.0,
     100000.0, 100000.0, 1000.0, 1000.0, 1000.0, 100.0, 100.0, 100.0,
-    1000.0, 1000.0, 1000.0, 1000.0, 1000.0, 100.0, 100.0, 100.0,
+    1000.0, 1000.0, 1000.0, 100.0, 100.0, 100.0, 100.0, 100.0,
     100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0,
+    1000.0,
 ]
-"""Maximum allowed values for each feature dimension."""
+"""Maximum allowed values for each feature dimension (33 total)."""

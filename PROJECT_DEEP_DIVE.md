@@ -1,3 +1,5 @@
+> **Note:** This document describes the original **v1 (`eBPF-Shield`)** architecture and is kept for historical reference. For **AfterKill v2**, see [README.md](README.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 # 🧠 eBPF-Shield: Technical Deep Dive & Learning Guide
 
 Welcome to the internal documentation for **eBPF-Shield**. This document is designed to teach you exactly how the project works under the hood, the technologies it uses, and the computer science concepts that make it possible.

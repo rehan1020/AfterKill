@@ -23,6 +23,25 @@ from sklearn.preprocessing import StandardScaler
 
 from core.feature_extractor import FeatureVector, FEATURE_NAMES
 
+try:
+    from config import (
+        ANOMALY_THRESHOLD as _DEFAULT_THRESHOLD,
+        FEATURE_MAX_VALUES as _DEFAULT_MAX_VALUES,
+        MODEL_PATH as _DEFAULT_MODEL_PATH,
+        SCALER_PATH as _DEFAULT_SCALER_PATH,
+    )
+except ImportError:
+    _DEFAULT_THRESHOLD = -0.1
+    _DEFAULT_MODEL_PATH = Path("data/baseline_model.pkl")
+    _DEFAULT_SCALER_PATH = Path("data/scaler.pkl")
+    _DEFAULT_MAX_VALUES = [
+        10000.0, 16.0, 1000.0, 1000.0, 1000.0, 1000.0, 1000.0, 1000.0,
+        100000.0, 100000.0, 1000.0, 1000.0, 1000.0, 100.0, 100.0, 100.0,
+        1000.0, 1000.0, 1000.0, 100.0, 100.0, 100.0, 100.0, 100.0,
+        100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0,
+        1000.0,
+    ]
+
 
 class AnomalyDetector:
     """Hybrid anomaly detector: heuristic rules + IsolationForest.
@@ -43,14 +62,14 @@ class AnomalyDetector:
     def __init__(
         self,
         contamination: float = 0.05,
-        model_path: str = "data/baseline_model.pkl",
-        scaler_path: str = "data/scaler.pkl",
-        threshold: float = -0.1,
+        model_path: str | None = None,
+        scaler_path: str | None = None,
+        threshold: float | None = None,
     ) -> None:
         self.contamination: float = contamination
-        self.model_path: str = model_path
-        self.scaler_path: str = scaler_path
-        self.threshold: float = threshold
+        self.model_path: str = str(model_path if model_path is not None else _DEFAULT_MODEL_PATH)
+        self.scaler_path: str = str(scaler_path if scaler_path is not None else _DEFAULT_SCALER_PATH)
+        self.threshold: float = _DEFAULT_THRESHOLD if threshold is None else threshold
 
         self._model: IsolationForest | None = None
         self._scaler: StandardScaler | None = None
@@ -179,15 +198,8 @@ class AnomalyDetector:
         # Clamp negative values to 0 (features can't be negative)
         X = np.maximum(X, 0.0)
 
-        # Define reasonable max values for each feature
-        max_values = [
-            10000.0, 16.0, 1000.0, 1000.0, 1000.0, 1000.0, 1000.0, 1000.0,
-            100000.0, 100000.0, 1000.0, 1000.0, 1000.0, 100.0, 100.0, 100.0,
-            1000.0, 1000.0, 1000.0, 1000.0, 1000.0, 100.0, 100.0, 100.0,
-            100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0,
-        ]
-
-        # Clamp each feature to its max
+        # Clamp each feature to its max (aligned with all 33 FEATURE_NAMES)
+        max_values = _DEFAULT_MAX_VALUES
         for i in range(min(X.shape[1], len(max_values))):
             X[:, i] = np.minimum(X[:, i], max_values[i])
 
@@ -286,8 +298,9 @@ class AnomalyDetector:
         if connect_count > 0 and shell_spawn > 0:
             triggered.append("reverse_shell")
 
-        # Rule 8: Fileless Malware Execution (original check)
-        if fv.fileless_exec:
+        # Rule 8: Fileless Malware Execution (deduplicated with f[20] below)
+        fileless_exec = f[20]
+        if fv.fileless_exec or fileless_exec >= 1.0:
             triggered.append("fileless_malware_execution")
 
         # === Fileless malware rules (15-20) ===
@@ -296,7 +309,6 @@ class AnomalyDetector:
         fd_based_exec = f[17]
         memory_toggle = f[18]
         fileless_score = f[19]
-        fileless_exec = f[20]
 
         # Rule 9: mprotect PROT_EXEC (memory permission change to executable)
         if memprotect_rx >= 2.0:
@@ -317,10 +329,6 @@ class AnomalyDetector:
         # Rule 13: Combined fileless score heuristic
         if fileless_score >= 0.7:
             triggered.append(f"fileless_score({fileless_score:.2f})")
-
-        # Rule 14: Explicit fileless exec flag
-        if fileless_exec >= 1.0:
-            triggered.append("fileless_malware_execution")
 
         # === Ransomware rules (21-26) ===
         unique_file_opens = f[21]

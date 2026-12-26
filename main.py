@@ -24,17 +24,13 @@ import os
 import signal
 import sys
 import time
+from collections import deque
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
 import logging
 
-# Redirect all root logging to a file to prevent corrupting the TUI
-logging.basicConfig(
-    filename="data/shield.log",
-    level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
-)
+from config import DATA_DIR, MODEL_PATH
 
 
 # ── Graceful BCC import handling ─────────────────────────────────────────────
@@ -79,8 +75,6 @@ def _print_bcc_install_help() -> None:
 # ── Project paths ────────────────────────────────────────────────────────────
 
 PROJECT_ROOT = Path(__file__).resolve().parent
-DATA_DIR = PROJECT_ROOT / "data"
-MODEL_PATH = DATA_DIR / "baseline_model.pkl"
 TRAINING_DATA_PATH = DATA_DIR / "training_events.json"
 
 
@@ -305,12 +299,14 @@ def run_detection(dry_run: bool = False) -> int:
     import threading
     consumer = EventConsumer()
     
-    # Store events to be processed in the main thread
-    pending_windows = []
+    # Thread-safe queue of completed windows for the main thread
+    pending_windows = deque()
+    pending_lock = threading.Lock()
     def _detect_ingest(event):
         window = consumer.ingest(event)
         if window:
-            pending_windows.append((event.pid, window))
+            with pending_lock:
+                pending_windows.append((event.pid, window))
 
     # Build comprehensive exclusion set: self + entire process tree
     _exclude = {os.getpid()}
@@ -326,12 +322,7 @@ def run_detection(dry_run: bool = False) -> int:
         for _child in _me.children(recursive=True):
             _exclude.add(_child.pid)
     except Exception as e:
-        import traceback
-        with open("data/crash.log", "w") as f:
-            traceback.print_exc(file=f)
-        import logging
-        logging.getLogger("ebpf-shield").error("Fatal error: %s", e)
-        sys.exit(1)
+        logging.getLogger("ebpf-shield").warning("Partial process exclusion list: %s", e)
 
     probe = SyscallProbe(callback=_detect_ingest, exclude_pids=_exclude)
     extractor = FeatureExtractor()
@@ -362,8 +353,11 @@ def run_detection(dry_run: bool = False) -> int:
 
             # Process pending windows (cap per tick to keep UI responsive)
             processed_this_tick = 0
-            while pending_windows and processed_this_tick < 50:
-                pid, events = pending_windows.pop(0)
+            while processed_this_tick < 50:
+                with pending_lock:
+                    if not pending_windows:
+                        break
+                    pid, events = pending_windows.popleft()
                 processed_this_tick += 1
                 
                 # Update syscall feed on dashboard (sample to avoid flooding)
@@ -406,9 +400,15 @@ def run_detection(dry_run: bool = False) -> int:
                     )
                     dashboard.update_process_table(pid, comm, display_score, "threat")
 
-                    # Kill unless dry-run
+                    # Kill unless dry-run (pass full syscall_chain for forensic log)
                     if not dry_run:
-                        success = killer.kill(pid, reason=reason, score=score, comm=comm)
+                        success = killer.kill(
+                            pid,
+                            reason=reason,
+                            score=score,
+                            comm=comm,
+                            syscall_chain=events,
+                        )
                         if success:
                             killed += 1
                             dashboard.update_process_table(
@@ -497,12 +497,20 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> int:
     """Main entry point for eBPF-Shield."""
+    _ensure_data_dir()
+    # Redirect all root logging to a file to prevent corrupting the TUI
+    logging.basicConfig(
+        filename=str(DATA_DIR / "shield.log"),
+        level=logging.INFO,
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    )
+
     # Register signal handlers
     signal.signal(signal.SIGINT, _signal_handler)
     signal.signal(signal.SIGTERM, _signal_handler)
 
-    # Check root
-    if os.geteuid() != 0:
+    # Check root (cross-platform safe)
+    if hasattr(os, "geteuid") and os.geteuid() != 0:
         print("\033[33m[!] Warning: eBPF-Shield typically requires root privileges.\033[0m")
         print("    Run with: sudo python3 main.py <command>")
         print()

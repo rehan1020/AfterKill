@@ -122,6 +122,7 @@ _SENSITIVE_PATHS: List[str] = [
     "/etc/shadow",
     "/etc/sudoers",
     "/proc/self/mem",
+    "/proc/self/maps",
     ".ssh/id_",
     ".ssh/authorized_keys",
 ]

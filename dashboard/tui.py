@@ -313,6 +313,7 @@ class ShieldDashboard:
             timestamp=datetime.now().strftime("%H:%M:%S"),
             pid=pid, comm=comm, score=score, reason=reason, chain=chain or [],
         ))
+        self._dirty = True
 
     def update_stats(self, monitored: int, anomalies: int, killed: int) -> None:
         self._monitored = monitored
