@@ -15,6 +15,8 @@
   let liveEpsWindow = 0;
   let liveTotalEvents = 0;
   let currentBundles = [];
+  let attackActive = false;
+  let realEventsShown = 0;
 
   // V1-style synthetic ambient telemetry pool (clearly labeled SIM in the UI)
   const SIM_COMMS = ["nginx", "sshd", "python3", "systemd", "postgres", "cron", "node", "journald", "worker"];
@@ -63,12 +65,36 @@
   function renderAmbientFeed() {
     const box = document.getElementById("event-feed");
     const counter = document.getElementById("ev-counter");
-    if (!box || isReplaying) return;
+    if (!box) return;
     box.innerHTML = "";
-    counter.textContent = ambientPaused
-      ? `SIM feed paused (${ambientEvents.length} shown)`
-      : `LIVE SIM · ${ambientSeq} events`;
+    if (attackActive) {
+      counter.textContent = `LIVE · ATTACK IN PROGRESS (${realEventsShown}/${DATA ? DATA.events.length : 0} EBPF)`;
+    } else if (ambientPaused) {
+      counter.textContent = `paused (${ambientEvents.length} shown)`;
+    } else {
+      counter.textContent = `LIVE · ${ambientSeq} events`;
+    }
     for (const ev of ambientEvents) {
+      if (ev.marker) {
+        box.appendChild(el("div", { class: `ev-marker ${ev.done ? "done" : ""}`.trim(), text: ev.text }));
+        continue;
+      }
+      if (ev.real) {
+        const secHit = isSecretPath(ev.path);
+        const netHit = ev.event_type === "connect" || ev.event_type === "sendto";
+        const detailNode = el("span", { class: "ev-detail" }, [
+          document.createTextNode(ev.detail),
+          el("span", { class: "ev-tag real", text: "EBPF" }),
+        ]);
+        box.appendChild(el("div", { class: "ev-row" + (secHit ? " ev-secret" : (netHit ? " ev-net" : "")) }, [
+          el("span", { class: "ev-ts", text: ev.ts }),
+          el("span", { class: `ev-type t-${ev.event_type}`, text: ev.event_type }),
+          el("span", { class: "ev-proc", text: `${ev.comm || "proc"}:${ev.pid}` }),
+          detailNode,
+          el("span", { class: "ev-ret" + (ev.event_type === "openat" ? (ev.ret >= 0 ? " ok" : " fail") : ""), text: ev.retText }),
+        ]));
+        continue;
+      }
       const rowCls = "ev-row " + (ev.warn ? "ev-sim-warn" : "ev-sim");
       const detailNode = el("span", { class: "ev-detail" }, [
         document.createTextNode(ev.detail),
@@ -83,6 +109,13 @@
       ]));
     }
     box.scrollTop = box.scrollHeight;
+  }
+
+  function pushLiveFeedEntry(entry) {
+    ambientEvents.push(entry);
+    ambientSeq += 1;
+    if (ambientEvents.length > 90) ambientEvents.shift();
+    renderAmbientFeed();
   }
 
   function updateLiveClock() {
@@ -136,13 +169,15 @@
       st.textContent = ambientPaused ? "PAUSED" : "MONITORING";
     }
     ambientTimer = setInterval(() => {
-      if (ambientPaused || isReplaying) return;
+      if (ambientPaused) return;
+      // Keep background system traffic gently running even during an attack!
+      if (attackActive && Math.random() < 0.65) return;
       ambientEvents.push(makeAmbientEvent());
       liveTotalEvents += 1;
       liveEpsWindow += 1;
-      if (ambientEvents.length > 60) ambientEvents.shift();
+      if (ambientEvents.length > 90) ambientEvents.shift();
       renderAmbientFeed();
-      if (DATA) {
+      if (DATA && !attackActive) {
         setKpi("kpi-events", String(DATA.events.length + liveTotalEvents), `${DATA.metrics.total_events + liveTotalEvents} total (demo stream)`, false);
       }
     }, 550);
@@ -595,6 +630,8 @@
   function startReplay() {
     clearTimers();
     isReplaying = true;
+    attackActive = true;
+    realEventsShown = 0;
     extraRawNoise = 0;
     scanIdx = -1;
     const btn = document.getElementById("replay-btn");
@@ -604,45 +641,70 @@
     const runKilled = (DATA.run.summary && DATA.run.summary.killed_pids) ? DATA.run.summary.killed_pids.length : 0;
 
     btn.disabled = true;
-    dot.className = "dot busy";
-    st.textContent = "REPLAYING EBPF";
-    setNotice("Resetting dashboard & replaying scattered threat-intel feeds + real eBPF run " + DATA.run.run_id + "...");
+    btn.textContent = "Attack Active...";
+    dot.className = "dot alert";
+    st.textContent = "ATTACK DETECTED";
+    setNotice("Attack launched over the running live system — real Fedora 44 eBPF events injecting into stream...");
 
-    // Reset EVERY dashboard panel to zero/initial state
-    setKpi("kpi-sources", `0/${DATA.feed_summary.sources_monitored}`, "ingesting feeds...", false);
+    // Inject attack banner directly into the LIVE running stream (do NOT wipe it!)
+    pushLiveFeedEntry({
+      marker: true,
+      done: false,
+      text: `━━ ATTACK DETECTED · RUN ${DATA.run.run_id} (REAL EBPF TRACE) ━━`,
+    });
+
+    // Reset containment metrics & panels to watch live reaction over the running host
+    setKpi("kpi-sources", `0/${DATA.feed_summary.sources_monitored}`, "correlating feeds...", false);
     setKpi("kpi-noise", "0.0%", "0 raw -> 0 alerts", false);
-    setKpi("kpi-events", "0", `of ${DATA.events.length} recorded`, false);
     setKpi("kpi-killed", "0", "awaiting kill switch", false);
     setKpi("kpi-proofs", `0/${totalProofs}`, "pending rotation", false);
     setKpi("kpi-sink", "0", "awaiting sink hash", false);
     renderFeedBundles([]);
     renderIncidents([], "empty");
     renderStages(0);
-    renderEvents([]);
     renderTrees([]);
     renderSecrets(false);
     renderAudit([]);
     renderSink(false);
 
-    // Phase 1: Ingest 4 scattered threat-intel bundles one by one (0 - 1.2s)
+    // Phase 1: Scattered threat-intel feeds roll in while attack runs
     DATA.feed_summary.bundles.forEach((_, idx) => {
       replayTimers.push(setTimeout(() => {
         const sub = DATA.feed_summary.bundles.slice(0, idx + 1);
-        const stats = renderFeedBundles(sub);
+        const stats = renderFeedBundles(sub, idx);
         setKpi("kpi-sources", `${sub.length}/${DATA.feed_summary.sources_monitored}`, "synthetic offline feeds", true);
         setKpi("kpi-noise", `${stats.pct}%`, `${stats.raw} raw -> ${stats.unique} alerts`, true);
-      }, 280 + idx * 300));
+      }, 240 + idx * 260));
     });
 
-    // Phase 2: Stream real eBPF events & build process tree live (1.4s - 4.9s)
-    const evStart = 1400;
-    const evStep = 120;
+    // Phase 2: Stream REAL eBPF attack events RIGHT INTO the running live feed + build tree live
+    const evStart = 600;
+    const evStep = 135;
+    const t0 = DATA.events[0].timestamp_ns;
     for (let i = 1; i <= DATA.events.length; i++) {
       replayTimers.push(setTimeout(() => {
+        const ev = DATA.events[i - 1];
         const sub = DATA.events.slice(0, i);
-        renderEvents(sub);
+        realEventsShown = i;
+        liveTotalEvents += 1;
+        const netHit = ev.event_type === "connect" || ev.event_type === "sendto";
+        let detail = ev.path || "";
+        if (netHit) detail = ev.dest_ip ? `${ev.dest_ip}:${ev.dest_port}` : "(socket)";
+        if (ev.event_type === "fork") detail = `forked child -> ${ev.pid}`;
+        const retText = ev.event_type === "openat" ? (ev.ret >= 0 ? `fd=${ev.ret}` : `err=${ev.ret}`) : "";
+        pushLiveFeedEntry({
+          real: true,
+          ts: `+${((ev.timestamp_ns - t0) / 1e9).toFixed(3)}s`,
+          event_type: ev.event_type,
+          comm: ev.comm,
+          pid: ev.pid,
+          path: ev.path,
+          detail,
+          ret: ev.ret,
+          retText,
+        });
         renderTrees(buildPartialTrees(sub));
-        setKpi("kpi-events", String(i), `of ${DATA.events.length} this run`, i % 5 === 0 || i === DATA.events.length);
+        setKpi("kpi-events", String(DATA.events.length + liveTotalEvents), `${DATA.metrics.total_events + liveTotalEvents} total (live)`, i % 4 === 0 || i === DATA.events.length);
         if (i === DATA.events.length) {
           renderTrees(DATA.trees);
         }
@@ -655,17 +717,20 @@
     replayTimers.push(setTimeout(() => {
       renderStages(1);
       renderAudit(DATA.audit.slice(0, 1));
-      setNotice("Stage 01 DETECTED: secret reads (.env + id_ed25519) + outbound connect observed.");
-    }, evEnd - 900));
+      setNotice("Stage 01 DETECTED: secret reads (.env + id_ed25519) + outbound connect spotted on live host.");
+    }, evEnd - 1100));
 
     // Phase 4: Stage 02 killed + sink receipt hash
     replayTimers.push(setTimeout(() => {
+      dot.className = "dot busy";
+      st.textContent = "CONTAINING";
+      btn.textContent = "Containing...";
       renderStages(2);
       setKpi("kpi-killed", String(runKilled), `${DATA.metrics.killed_total} total across runs`, true);
       setKpi("kpi-sink", String(DATA.sink_receipts.length), "SHA-256 only (no body)", true);
       renderSink(true);
-      setNotice("Stage 02 KILLED: cgroup-scoped SIGKILL terminated attack tree (dashboard/sensor untouched).");
-    }, evEnd - 200));
+      setNotice("Stage 02 KILLED: cgroup-scoped SIGKILL terminated attack tree — live host services keep running.");
+    }, evEnd - 250));
 
     // Phase 5: Stage 03 traced + correlate all 4 verdicts
     replayTimers.push(setTimeout(() => {
@@ -675,7 +740,7 @@
       setNotice("Stage 03 TRACED: all 4 verdicts correlated (CONFIRMED PATH, PRE LEAK WARNING, UNKNOWN ORIGIN, WATCH).");
     }, evEnd + 350));
 
-    // Phase 6: Stage 04 rotated (inventory keys flip active v1 -> rotated v2)
+    // Phase 6: Stage 04 rotated
     replayTimers.push(setTimeout(() => {
       renderStages(4);
       renderSecrets(true);
@@ -683,7 +748,7 @@
       setNotice("Stage 04 ROTATED: compromised keys rotated and active sessions revoked.");
     }, evEnd + 950));
 
-    // Phase 7: Stage 05 verified (proofs tick 0 -> totalProofs)
+    // Phase 7: Stage 05 verified
     replayTimers.push(setTimeout(() => {
       renderStages(5);
       renderIncidents(DATA.incidents, "verified");
@@ -692,18 +757,22 @@
       setNotice("Stage 05 VERIFIED: old secrets and old sessions returned HTTP 401.");
     }, evEnd + 1500));
 
-    // Phase 8: Stage 06 closed, hold real capture briefly, then resume live monitoring
+    // Phase 8: Stage 06 closed — mark end right in the running stream and keep monitoring live
     replayTimers.push(setTimeout(() => {
       renderFullSnapshot();
-      renderEvents(DATA.events);
+      setKpi("kpi-events", String(DATA.events.length + liveTotalEvents), `${DATA.metrics.total_events + liveTotalEvents} total (live)`, false);
+      pushLiveFeedEntry({
+        marker: true,
+        done: true,
+        text: `━━ CONTAINED & VERIFIED · HTTP 401 PROVEN · MONITORING RESUMED ━━`,
+      });
+      attackActive = false;
+      isReplaying = false;
       btn.disabled = false;
-      setNotice("Containment complete — all 6 stages verified (HTTP 401). Returning to continuous monitoring in 2.5s.");
-      replayTimers.push(setTimeout(() => {
-        isReplaying = false;
-        dot.className = ambientPaused ? "dot" : "dot ok";
-        st.textContent = ambientPaused ? "PAUSED" : "MONITORING";
-        if (!ambientPaused) renderAmbientFeed();
-      }, 2500));
+      btn.textContent = "Launch Attack Demo";
+      dot.className = ambientPaused ? "dot" : "dot ok";
+      st.textContent = ambientPaused ? "PAUSED" : "MONITORING";
+      setNotice("Attack contained over live stream — all 6 stages verified (HTTP 401). Continuous monitoring active.");
     }, evEnd + 2100));
   }
 
