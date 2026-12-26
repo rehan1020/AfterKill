@@ -143,6 +143,7 @@ main { max-width: 1260px; margin: 0 auto; padding: 18px 16px 44px; }
   font-size: 0.79rem;
   font-weight: 600;
   border-radius: 7px;
+  cursor: pointer;
 }
 .btn-ghost:hover { color: var(--text); border-color: var(--info); text-decoration: none; }
 
@@ -214,8 +215,17 @@ table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
 th, td { text-align: left; padding: 8px 9px; border-bottom: 1px solid rgba(30, 45, 64, 0.85); vertical-align: middle; }
 th { color: var(--dim); font-size: 0.69rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; white-space: nowrap; }
 
+/* Dark themed scrollbars (matches console theme on Windows/Linux/macOS) */
+* { scrollbar-width: thin; scrollbar-color: #2d445f #080d14; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-track { background: #080d14; border-radius: 999px; }
+*::-webkit-scrollbar-thumb { background: #263950; border-radius: 999px; border: 2px solid #080d14; }
+*::-webkit-scrollbar-thumb:hover { background: #3b587a; }
+
 .feed-scroll { max-height: 300px; overflow-y: auto; border: 1px solid var(--border); border-radius: 9px; background: #080d14; padding: 6px 0; font-family: var(--mono); font-size: 0.75rem; }
 .ev-row { display: grid; grid-template-columns: 64px 66px 90px 1fr auto; gap: 8px; align-items: center; padding: 5px 10px; border-bottom: 1px solid rgba(30, 45, 64, 0.45); }
+.ev-row.ev-sim { opacity: 0.78; }
+.ev-row.ev-sim-warn { background: rgba(245, 185, 71, 0.05); opacity: 0.92; }
 .ev-row:last-child { border-bottom: none; }
 .ev-row.ev-secret { background: rgba(255, 92, 108, 0.07); }
 .ev-row.ev-net { background: rgba(245, 185, 71, 0.07); }
@@ -225,6 +235,10 @@ th { color: var(--dim); font-size: 0.69rem; text-transform: uppercase; letter-sp
 .t-exec { background: var(--info-bg); color: var(--info); }
 .t-openat { background: var(--danger-bg); color: var(--danger); }
 .t-connect, .t-sendto { background: var(--warn-bg); color: var(--warn); }
+.t-read, .t-write, .t-mmap { background: rgba(46, 230, 180, 0.1); color: #8adbc4; }
+.t-sim { background: rgba(93, 115, 141, 0.2); color: var(--muted); }
+.ev-tag { font-size: 0.64rem; color: var(--dim); border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; margin-left: 5px; }
+.ev-tag.real { color: var(--accent); border-color: rgba(46, 230, 180, 0.4); }
 .ev-proc { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ev-detail { color: #b5c6d9; word-break: break-all; }
 .ev-ret { color: var(--dim); white-space: nowrap; }

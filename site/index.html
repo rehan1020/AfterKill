@@ -40,6 +40,7 @@
         </div>
       </div>
       <div class="hero-actions">
+        <button id="feed-toggle-btn" class="btn-ghost" type="button">Pause Feed</button>
         <button id="replay-btn" class="btn" type="button">Replay Run</button>
       </div>
     </div>
@@ -94,8 +95,8 @@
   <div class="grid-main">
     <div class="card">
       <div class="card-head">
-        <h2>Recorded eBPF Kernel Event Feed</h2>
-        <span id="ev-counter" class="card-sub">0 events</span>
+        <h2>Live Kernel Event Feed (Simulated Ambient + Real Replay)</h2>
+        <span id="ev-counter" class="card-sub">live SIM stream</span>
       </div>
       <div id="event-feed" class="feed-scroll"></div>
     </div>

@@ -437,6 +437,13 @@ th, td { text-align: left; padding: 8px 9px; border-bottom: 1px solid rgba(30, 4
 th { color: var(--dim); font-size: 0.69rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; white-space: nowrap; }
 tbody tr:hover { background: rgba(255, 255, 255, 0.02); }
 
+/* Dark themed scrollbars */
+* { scrollbar-width: thin; scrollbar-color: #2d445f #080d14; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-track { background: #080d14; border-radius: 999px; }
+*::-webkit-scrollbar-thumb { background: #263950; border-radius: 999px; border: 2px solid #080d14; }
+*::-webkit-scrollbar-thumb:hover { background: #3b587a; }
+
 /* Live Kernel Event Feed */
 .feed-scroll {
   max-height: 290px;

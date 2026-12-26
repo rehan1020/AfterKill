@@ -3,6 +3,101 @@
   const STAGES = ["detected", "killed", "traced", "rotated", "verified", "closed"];
   let DATA = null;
   let replayTimers = [];
+  let ambientTimer = null;
+  let ambientPaused = false;
+  let isReplaying = false;
+  let ambientEvents = [];
+  let ambientSeq = 0;
+
+  // V1-style synthetic ambient telemetry pool (clearly labeled SIM in the UI)
+  const SIM_COMMS = ["nginx", "sshd", "python3", "systemd", "postgres", "cron", "node", "journald", "worker"];
+  const SIM_PATHS = [
+    "/etc/hosts", "/etc/resolv.conf", "/etc/os-release", "/var/log/app.log",
+    "/run/nginx.pid", "/usr/lib/python3.14/site.py", "/tmp/cache.tmp", "/proc/uptime",
+  ];
+  const SIM_CONNS = [
+    ["10.89.0.10", 5432], ["10.89.0.12", 6379], ["127.0.0.1", 18081], ["10.89.0.15", 8080],
+  ];
+  const SIM_EXECS = ["/usr/bin/stat", "/usr/bin/ps", "/usr/sbin/nginx", "/usr/bin/python3", "/bin/sh"];
+  const SIM_NOISE_TARGETS = [
+    "darkweb-combo-feed", "paste-site-mirror", "stealer-log-archive", "public-repo-leaks",
+  ];
+
+  function pick(arr) {
+    return arr[Math.floor(Math.random() * arr.length)];
+  }
+
+  function makeAmbientEvent() {
+    ambientSeq += 1;
+    const nowStr = new Date().toTimeString().slice(0, 8);
+    const pid = 1100 + Math.floor(Math.random() * 8800);
+    const comm = pick(SIM_COMMS);
+    const roll = Math.random();
+    if (roll < 0.36) {
+      return { sim: true, ts: nowStr, event_type: "openat", comm, pid, detail: pick(SIM_PATHS), retText: `fd=${3 + Math.floor(Math.random() * 9)}`, retOk: true };
+    }
+    if (roll < 0.56) {
+      return { sim: true, ts: nowStr, event_type: "read", comm, pid, detail: pick(SIM_PATHS), retText: "SIM", retOk: true };
+    }
+    if (roll < 0.72) {
+      return { sim: true, ts: nowStr, event_type: "write", comm, pid, detail: `fd=${3 + Math.floor(Math.random() * 5)} (buf redacted)`, retText: "SIM", retOk: true };
+    }
+    if (roll < 0.84) {
+      return { sim: true, ts: nowStr, event_type: "exec", comm, pid, detail: pick(SIM_EXECS), retText: "SIM", retOk: true };
+    }
+    if (roll < 0.94) {
+      const [ip, port] = pick(SIM_CONNS);
+      return { sim: true, ts: nowStr, event_type: "connect", comm, pid, detail: `${ip}:${port}`, retText: "SIM", retOk: true, warn: false };
+    }
+    // Occasional synthetic benign noise alert from threat-intel scanner (filtered out)
+    return { sim: true, ts: nowStr, event_type: "fork", comm: "feed-scan", pid, detail: `checked ${pick(SIM_NOISE_TARGETS)} (no match)`, retText: "FILTERED", retOk: true, warn: true };
+  }
+
+  function renderAmbientFeed() {
+    const box = document.getElementById("event-feed");
+    const counter = document.getElementById("ev-counter");
+    if (!box || isReplaying) return;
+    box.innerHTML = "";
+    counter.textContent = ambientPaused
+      ? `SIM feed paused (${ambientEvents.length} shown)`
+      : `LIVE SIM · ${ambientSeq} events`;
+    for (const ev of ambientEvents) {
+      const rowCls = "ev-row " + (ev.warn ? "ev-sim-warn" : "ev-sim");
+      const detailNode = el("span", { class: "ev-detail" }, [
+        document.createTextNode(ev.detail),
+        el("span", { class: "ev-tag", text: "SIM" }),
+      ]);
+      box.appendChild(el("div", { class: rowCls }, [
+        el("span", { class: "ev-ts", text: ev.ts }),
+        el("span", { class: `ev-type t-${ev.event_type}`, text: ev.event_type }),
+        el("span", { class: "ev-proc", text: `${ev.comm}:${ev.pid}` }),
+        detailNode,
+        el("span", { class: "ev-ret" + (ev.retOk ? " ok" : ""), text: ev.retText }),
+      ]));
+    }
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function seedAndStartAmbient() {
+    if (ambientTimer) clearInterval(ambientTimer);
+    if (!ambientEvents.length) {
+      // Seed initial screenful (20 real-looking v1-style benign SIM rows)
+      for (let i = 0; i < 18; i++) ambientEvents.push(makeAmbientEvent());
+      renderAmbientFeed();
+    }
+    const dot = document.getElementById("status-dot");
+    const st = document.getElementById("status-text");
+    if (!isReplaying) {
+      dot.className = ambientPaused ? "dot" : "dot ok";
+      st.textContent = ambientPaused ? "FEED PAUSED" : "LIVE SIM FEED";
+    }
+    ambientTimer = setInterval(() => {
+      if (ambientPaused || isReplaying) return;
+      ambientEvents.push(makeAmbientEvent());
+      if (ambientEvents.length > 60) ambientEvents.shift();
+      renderAmbientFeed();
+    }, 550);
+  }
 
   function el(tag, attrs, children) {
     const node = document.createElement(tag);
@@ -159,7 +254,7 @@
     const box = document.getElementById("event-feed");
     const counter = document.getElementById("ev-counter");
     box.innerHTML = "";
-    counter.textContent = `${eventsSubset.length} / ${DATA.events.length} events`;
+    counter.textContent = `REAL EBPF · ${eventsSubset.length} / ${DATA.events.length} events`;
     if (!eventsSubset.length) {
       box.appendChild(el("div", { class: "muted", style: "padding:12px;", text: "Waiting for eBPF kernel events..." }));
       return;
@@ -172,11 +267,15 @@
       if (netHit) detail = ev.dest_ip ? `${ev.dest_ip}:${ev.dest_port}` : "(socket)";
       if (ev.event_type === "fork") detail = `forked child -> ${ev.pid}`;
       const retText = ev.event_type === "openat" ? (ev.ret >= 0 ? `fd=${ev.ret}` : `err=${ev.ret}`) : "";
+      const detailNode = el("span", { class: "ev-detail" }, [
+        document.createTextNode(detail),
+        el("span", { class: "ev-tag real", text: "EBPF" }),
+      ]);
       box.appendChild(el("div", { class: "ev-row" + (secHit ? " ev-secret" : (netHit ? " ev-net" : "")) }, [
         el("span", { class: "ev-ts", text: `+${((ev.timestamp_ns - t0) / 1e9).toFixed(3)}s` }),
         el("span", { class: `ev-type t-${ev.event_type}`, text: ev.event_type }),
         el("span", { class: "ev-proc", text: `${ev.comm || "proc"}:${ev.pid}` }),
-        el("span", { class: "ev-detail", text: detail }),
+        detailNode,
         el("span", { class: "ev-ret" + (ev.event_type === "openat" ? (ev.ret >= 0 ? " ok" : " fail") : ""), text: retText }),
       ]));
     }
@@ -341,7 +440,7 @@
     renderFeedBundles(fs.bundles);
     renderIncidents(DATA.incidents, "closed");
     renderStages(STAGES.length);
-    renderEvents(DATA.events);
+    if (isReplaying) renderEvents(DATA.events);
     renderTrees(DATA.trees);
     renderSecrets(true);
     renderAudit(DATA.audit);
@@ -445,6 +544,7 @@
 
   function startReplay() {
     clearTimers();
+    isReplaying = true;
     const btn = document.getElementById("replay-btn");
     const dot = document.getElementById("status-dot");
     const st = document.getElementById("status-text");
@@ -453,7 +553,7 @@
 
     btn.disabled = true;
     dot.className = "dot busy";
-    st.textContent = "REPLAYING";
+    st.textContent = "REPLAYING EBPF";
     setNotice("Resetting dashboard & replaying scattered threat-intel feeds + real eBPF run " + DATA.run.run_id + "...");
 
     // Reset EVERY dashboard panel to zero/initial state
@@ -540,13 +640,18 @@
       setNotice("Stage 05 VERIFIED: old secrets and old sessions returned HTTP 401.");
     }, evEnd + 1500));
 
-    // Phase 8: Stage 06 closed
+    // Phase 8: Stage 06 closed, hold real capture briefly, then resume live SIM feed
     replayTimers.push(setTimeout(() => {
       renderFullSnapshot();
+      renderEvents(DATA.events);
       btn.disabled = false;
-      dot.className = "dot ok";
-      st.textContent = "REAL SNAPSHOT";
-      setNotice("Replay complete — all 6 stages updated live. Click any verdict incident to inspect its HTTP 401 proof receipt.");
+      setNotice("Replay complete — all 6 stages updated live. Resuming simulated ambient feed in 2.5s (click any incident for its HTTP 401 receipt).");
+      replayTimers.push(setTimeout(() => {
+        isReplaying = false;
+        dot.className = ambientPaused ? "dot" : "dot ok";
+        st.textContent = ambientPaused ? "FEED PAUSED" : "LIVE SIM FEED";
+        if (!ambientPaused) renderAmbientFeed();
+      }, 2500));
     }, evEnd + 2100));
   }
 
@@ -569,8 +674,21 @@
     const resp = await fetch("./data/replay.json", { cache: "no-store" });
     DATA = await resp.json();
     renderFullSnapshot();
-    setNotice("Showing real eBPF run " + DATA.run.run_id + " + 4-source synthetic PS #1 feed correlation — click Replay Run to animate every panel.");
+    seedAndStartAmbient();
+    setNotice("Live SIM ambient feed active (v1-style) · Real eBPF snapshot " + DATA.run.run_id + " loaded — click Replay Run to step through the attack & HTTP 401 proofs.");
     document.getElementById("replay-btn").addEventListener("click", startReplay);
+    const toggleBtn = document.getElementById("feed-toggle-btn");
+    if (toggleBtn) {
+      toggleBtn.addEventListener("click", () => {
+        ambientPaused = !ambientPaused;
+        toggleBtn.textContent = ambientPaused ? "Resume Feed" : "Pause Feed";
+        if (!isReplaying) {
+          document.getElementById("status-dot").className = ambientPaused ? "dot" : "dot ok";
+          document.getElementById("status-text").textContent = ambientPaused ? "FEED PAUSED" : "LIVE SIM FEED";
+          renderAmbientFeed();
+        }
+      });
+    }
     window.addEventListener("hashchange", syncRoute);
     syncRoute();
   }
