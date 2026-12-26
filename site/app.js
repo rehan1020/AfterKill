@@ -8,6 +8,13 @@
   let isReplaying = false;
   let ambientEvents = [];
   let ambientSeq = 0;
+  let extraRawNoise = 0;
+  let scanIdx = -1;
+  let scanTimer = null;
+  let clockTimer = null;
+  let liveEpsWindow = 0;
+  let liveTotalEvents = 0;
+  let currentBundles = [];
 
   // V1-style synthetic ambient telemetry pool (clearly labeled SIM in the UI)
   const SIM_COMMS = ["nginx", "sshd", "python3", "systemd", "postgres", "cron", "node", "journald", "worker"];
@@ -78,10 +85,47 @@
     box.scrollTop = box.scrollHeight;
   }
 
+  function updateLiveClock() {
+    const clk = document.getElementById("live-clock");
+    if (clk) clk.textContent = new Date().toTimeString().slice(0, 8);
+  }
+
+  function startScanCycle() {
+    if (scanTimer) clearInterval(scanTimer);
+    scanTimer = setInterval(() => {
+      if (ambientPaused || isReplaying || !DATA) return;
+      const bundles = DATA.feed_summary.bundles;
+      scanIdx = (scanIdx + 1) % bundles.length;
+      // Add occasional benign unmatched noise sighting scanned & discarded live
+      const added = Math.random() < 0.75 ? (1 + Math.floor(Math.random() * 2)) : 0;
+      extraRawNoise += added;
+      const activeBundle = bundles[scanIdx];
+      const scanLbl = document.getElementById("scan-status");
+      if (scanLbl) {
+        scanLbl.textContent = `scanning ${activeBundle.bundle_id} · ${added > 0 ? `+${added} noise filtered` : "no new leaks"}`;
+      }
+      // Re-render bundles with incremented live raw noise on the active source row
+      currentBundles = bundles.map((b, i) => ({
+        ...b,
+        entry_count: b.entry_count + Math.floor(extraRawNoise / bundles.length) + (extraRawNoise % bundles.length > i ? 1 : 0),
+      }));
+      const stats = renderFeedBundles(currentBundles, scanIdx);
+      setKpi("kpi-noise", `${stats.pct}%`, `${stats.raw} raw -> ${stats.unique} alerts`, false);
+    }, 3200);
+  }
+
   function seedAndStartAmbient() {
     if (ambientTimer) clearInterval(ambientTimer);
+    if (clockTimer) clearInterval(clockTimer);
+    updateLiveClock();
+    clockTimer = setInterval(() => {
+      updateLiveClock();
+      const epsEl = document.getElementById("live-eps");
+      if (epsEl) {
+        epsEl.textContent = ambientPaused ? "0 evt/s" : (isReplaying ? "8+ evt/s" : `${(1.6 + Math.random() * 1.4).toFixed(1)} evt/s`);
+      }
+    }, 1000);
     if (!ambientEvents.length) {
-      // Seed initial screenful (20 real-looking v1-style benign SIM rows)
       for (let i = 0; i < 18; i++) ambientEvents.push(makeAmbientEvent());
       renderAmbientFeed();
     }
@@ -89,14 +133,20 @@
     const st = document.getElementById("status-text");
     if (!isReplaying) {
       dot.className = ambientPaused ? "dot" : "dot ok";
-      st.textContent = ambientPaused ? "FEED PAUSED" : "LIVE SIM FEED";
+      st.textContent = ambientPaused ? "PAUSED" : "MONITORING";
     }
     ambientTimer = setInterval(() => {
       if (ambientPaused || isReplaying) return;
       ambientEvents.push(makeAmbientEvent());
+      liveTotalEvents += 1;
+      liveEpsWindow += 1;
       if (ambientEvents.length > 60) ambientEvents.shift();
       renderAmbientFeed();
+      if (DATA) {
+        setKpi("kpi-events", String(DATA.events.length + liveTotalEvents), `${DATA.metrics.total_events + liveTotalEvents} total (demo stream)`, false);
+      }
     }, 550);
+    startScanCycle();
   }
 
   function el(tag, attrs, children) {
@@ -282,7 +332,7 @@
     box.scrollTop = box.scrollHeight;
   }
 
-  function renderFeedBundles(bundleSubset) {
+  function renderFeedBundles(bundleSubset, activeIdx) {
     const raw = bundleSubset.reduce((s, b) => s + b.entry_count, 0);
     const matched = bundleSubset.reduce((s, b) => s + b.matched_count, 0);
     const dups = bundleSubset.reduce((s, b) => s + b.duplicate_sightings_collapsed, 0);
@@ -312,8 +362,8 @@
       body.appendChild(el("tr", {}, [el("td", { colspan: "6", class: "muted", text: "Scanning scattered threat-intel feeds..." })]));
       return { raw, noise, dups, unique, pct };
     }
-    for (const b of bundleSubset) {
-      body.appendChild(el("tr", {}, [
+    bundleSubset.forEach((b, i) => {
+      body.appendChild(el("tr", { class: i === activeIdx ? "scan-active" : "" }, [
         el("td", { class: "mono", text: b.bundle_id }),
         el("td", { text: b.source }),
         el("td", { class: "mono", text: String(b.entry_count) }),
@@ -321,7 +371,7 @@
         el("td", { class: "mono", text: String(b.duplicate_sightings_collapsed) }),
         el("td", {}, [el("span", { class: `badge ${b.new_incidents > 0 ? "b-high" : "b-ok"}`, text: String(b.new_incidents) })]),
       ]));
-    }
+    });
     return { raw, noise, dups, unique, pct };
   }
 
@@ -447,7 +497,7 @@
     renderSink(true);
 
     document.getElementById("capture-note").textContent =
-      `Live eBPF snapshot: ${DATA.captured_on} · Threat-intel bundles: synthetic offline JSON · Zero plaintext secrets stored`;
+      `Demo mode · Live ambient stream & periodic feed scans simulated in browser · Attack capture, tree & HTTP 401 proofs exported from real ${DATA.captured_on} · Zero secrets stored`;
   }
 
   function renderReceipt(incId) {
@@ -545,6 +595,8 @@
   function startReplay() {
     clearTimers();
     isReplaying = true;
+    extraRawNoise = 0;
+    scanIdx = -1;
     const btn = document.getElementById("replay-btn");
     const dot = document.getElementById("status-dot");
     const st = document.getElementById("status-text");
@@ -640,16 +692,16 @@
       setNotice("Stage 05 VERIFIED: old secrets and old sessions returned HTTP 401.");
     }, evEnd + 1500));
 
-    // Phase 8: Stage 06 closed, hold real capture briefly, then resume live SIM feed
+    // Phase 8: Stage 06 closed, hold real capture briefly, then resume live monitoring
     replayTimers.push(setTimeout(() => {
       renderFullSnapshot();
       renderEvents(DATA.events);
       btn.disabled = false;
-      setNotice("Replay complete — all 6 stages updated live. Resuming simulated ambient feed in 2.5s (click any incident for its HTTP 401 receipt).");
+      setNotice("Containment complete — all 6 stages verified (HTTP 401). Returning to continuous monitoring in 2.5s.");
       replayTimers.push(setTimeout(() => {
         isReplaying = false;
         dot.className = ambientPaused ? "dot" : "dot ok";
-        st.textContent = ambientPaused ? "FEED PAUSED" : "LIVE SIM FEED";
+        st.textContent = ambientPaused ? "PAUSED" : "MONITORING";
         if (!ambientPaused) renderAmbientFeed();
       }, 2500));
     }, evEnd + 2100));
@@ -675,16 +727,16 @@
     DATA = await resp.json();
     renderFullSnapshot();
     seedAndStartAmbient();
-    setNotice("Live SIM ambient feed active (v1-style) · Real eBPF snapshot " + DATA.run.run_id + " loaded — click Replay Run to step through the attack & HTTP 401 proofs.");
+    setNotice("Continuous demo monitoring active — click Launch Attack Demo to trigger a full multi-process exfiltration, kill, rotation, and HTTP 401 proof sequence.");
     document.getElementById("replay-btn").addEventListener("click", startReplay);
     const toggleBtn = document.getElementById("feed-toggle-btn");
     if (toggleBtn) {
       toggleBtn.addEventListener("click", () => {
         ambientPaused = !ambientPaused;
-        toggleBtn.textContent = ambientPaused ? "Resume Feed" : "Pause Feed";
+        toggleBtn.textContent = ambientPaused ? "Resume" : "Pause";
         if (!isReplaying) {
           document.getElementById("status-dot").className = ambientPaused ? "dot" : "dot ok";
-          document.getElementById("status-text").textContent = ambientPaused ? "FEED PAUSED" : "LIVE SIM FEED";
+          document.getElementById("status-text").textContent = ambientPaused ? "PAUSED" : "MONITORING";
           renderAmbientFeed();
         }
       });

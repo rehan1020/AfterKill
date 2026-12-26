@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AfterKill v2 — Dark-Web Leak &amp; Exposed-Credential Early Warning System</title>
+<title>AfterKill v2 — Exposed-Credential Early Warning Console (Demo)</title>
 <meta name="description" content="PS #1: Dark-Web Leak & Exposed-Credential Early Warning System. Correlates scattered leak feeds with eBPF host telemetry, collapses alert fatigue, rotates stolen keys, and proves HTTP 401 rejection.">
 <link rel="stylesheet" href="./styles.css">
 </head>
@@ -15,7 +15,7 @@
       <div class="brand-title">
         <h1>AfterKill</h1>
         <span class="ver">v2</span>
-        <span class="replay-pill">PS #1 · RECORDED REPLAY</span>
+        <span class="replay-pill">DEMO MODE</span>
       </div>
       <div class="tag">Killing the process doesn’t un-steal the key.</div>
     </div>
@@ -23,7 +23,11 @@
   <div class="hdr-right">
     <div class="telemetry-meta">
       <span id="status-dot" class="dot ok"></span>
-      <span id="status-text">REAL SNAPSHOT</span>
+      <span id="status-text">MONITORING</span>
+      <span>|</span>
+      <span id="live-eps">0 evt/s</span>
+      <span>|</span>
+      <span id="live-clock">--:--:--</span>
     </div>
     <a class="btn-ghost" href="https://github.com/rehan1020/AfterKill" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
   </div>
@@ -34,14 +38,14 @@
     <div class="hero">
       <div class="hero-copy">
         <div class="ps-tag">PS #1 · Dark-Web Leak &amp; Exposed-Credential Early Warning System</div>
-        <h2>Correlate Scattered Leak Feeds. Cut Alert Fatigue. Prove Leaked Keys Are Dead.</h2>
+        <h2>Live Early-Warning &amp; Automated Containment Console</h2>
         <div class="hero-desc">
-          Correlates <strong>multiple scattered threat-intel feeds</strong> (synthetic offline bundles) with <strong>real Fedora 44 eBPF host telemetry</strong> and Podman sandboxing. Deduplicates cross-source alert noise, detects stolen credentials <em>before</em> dark-web exposure, revokes compromised tokens automatically, and blocks closure until both the old secret and old session return <code>HTTP 401</code>.
+          Monitors scattered threat-intel feeds in real time, correlates matches against eBPF host telemetry, collapses alert fatigue automatically, rotates compromised keys, and proves with <code>HTTP 401</code> that old secrets and sessions are dead. Click <strong>Launch Attack Demo</strong> to trigger the full containment run.
         </div>
       </div>
       <div class="hero-actions">
-        <button id="feed-toggle-btn" class="btn-ghost" type="button">Pause Feed</button>
-        <button id="replay-btn" class="btn" type="button">Replay Run</button>
+        <button id="feed-toggle-btn" class="btn-ghost" type="button">Pause</button>
+        <button id="replay-btn" class="btn" type="button">Launch Attack Demo</button>
       </div>
     </div>
     <div id="notice" class="notice ok" hidden></div>
@@ -59,8 +63,8 @@
 
   <div class="card">
     <div class="card-head">
-      <h2>Scattered Threat-Intel Feed Correlation &amp; Alert-Fatigue Reduction</h2>
-      <span class="card-sub">synthetic offline bundles · SHA-256 fingerprint matching only</span>
+      <h2>Live Threat-Intel Feed Monitor &amp; Alert-Fatigue Reduction</h2>
+      <span id="scan-status" class="card-sub">scanning 4 synthetic sources · SHA-256 matching only</span>
     </div>
     <div id="funnel" class="funnel"></div>
     <div class="table-wrap" style="margin-top:12px;">
@@ -95,8 +99,8 @@
   <div class="grid-main">
     <div class="card">
       <div class="card-head">
-        <h2>Live Kernel Event Feed (Simulated Ambient + Real Replay)</h2>
-        <span id="ev-counter" class="card-sub">live SIM stream</span>
+        <h2>Live Kernel Event Feed</h2>
+        <span id="ev-counter" class="card-sub">live stream</span>
       </div>
       <div id="event-feed" class="feed-scroll"></div>
     </div>
